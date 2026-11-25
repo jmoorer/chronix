@@ -24,6 +24,11 @@ var _regen_delay := 0.0
 var _stun := 0.0
 var _last_air_jump := -10.0
 var _time := 0.0
+var burn_time := 0.0
+var chill := 0.0
+var stun_time := 0.0
+var _burn_tick := 0.0
+var _status_fx: CPUParticles3D
 
 
 func _ready() -> void:
@@ -44,16 +49,78 @@ func _ready() -> void:
 	rig.limb_color = Color(0.88, 0.74, 0.32)
 	rig.accent_color = Color(0.22, 0.27, 0.36)
 	rig.joint_color = Color(0.08, 0.08, 0.1)
-	rig.glow_color = Color(0.35, 0.8, 1.0, 1.0)
+	var theme := Progress.theme_color()
+	rig.glow_color = Color(theme.r, theme.g, theme.b, 1.0)
 	add_child(rig)
 
 	cam = CameraRig.new()
 	cam.target = self
 	add_child(cam)
 
-	powers = Powers.new()
+	powers = Kinesis.create_powers(Progress.kinesis)
 	powers.player = self
 	add_child(powers)
+
+	_status_fx = CPUParticles3D.new()
+	_status_fx.amount = 24
+	_status_fx.lifetime = 0.5
+	_status_fx.local_coords = false
+	_status_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_status_fx.emission_box_extents = Vector3(0.3, 0.8, 0.3)
+	_status_fx.position = Vector3(0, 1.0, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.14
+	_status_fx.mesh = sm
+	var smat := Fx.additive(Color.WHITE, 1.0)
+	smat.vertex_color_use_as_albedo = true
+	_status_fx.material_override = smat
+	_status_fx.gravity = Vector3(0, 3.0, 0)
+	_status_fx.emitting = false
+	add_child(_status_fx)
+
+
+func apply_burn(duration: float) -> void:
+	if dead:
+		return
+	burn_time = maxf(burn_time, duration)
+
+
+func apply_chill(amount: float) -> void:
+	if dead:
+		return
+	chill = clampf(chill + amount, 0.0, 1.0)
+
+
+func apply_stun(duration: float) -> void:
+	if dead:
+		return
+	stun_time = maxf(stun_time, duration)
+	rig.flash(Color(1, 0.95, 0.4), 2.0)
+
+
+func move_scale() -> float:
+	return 1.0 - 0.55 * chill
+
+
+func _tick_status(delta: float) -> void:
+	chill = maxf(chill - 0.3 * delta, 0.0)
+	stun_time = maxf(stun_time - delta, 0.0)
+	if burn_time > 0.0:
+		burn_time -= delta
+		_burn_tick -= delta
+		if _burn_tick <= 0.0:
+			_burn_tick = 0.5
+			take_hit(2.5)
+	var active := burn_time > 0.0 or chill > 0.25 or stun_time > 0.0
+	_status_fx.emitting = active
+	if active:
+		var c := Projectile.FIRE_COLOR
+		if stun_time > 0.0:
+			c = Color(1, 0.95, 0.4)
+		elif chill > 0.25 and burn_time <= 0.0:
+			c = Projectile.ICE_COLOR
+		_status_fx.color = Color(c.r * 2.0, c.g * 2.0, c.b * 2.0)
 
 
 func chest() -> Vector3:
@@ -84,7 +151,7 @@ func toggle_flight() -> void:
 	flying = not flying
 	if flying:
 		velocity.y = maxf(velocity.y, 6.0)
-		Fx.ring(global_position + Vector3.UP * 0.1, 3.5, Color(0.5, 0.85, 1.0), 0.4)
+		Fx.ring(global_position + Vector3.UP * 0.1, 3.5, Progress.theme_color(), 0.4)
 		Fx.dust(global_position, 14, 6.0)
 		Sfx.play(&"whoosh", -2.0, 0.8)
 
@@ -99,13 +166,14 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_stun = maxf(_stun - delta, 0.0)
+	_tick_status(delta)
 	_regen_delay -= delta
 	if _regen_delay <= 0.0 and hp < max_hp:
 		hp = minf(hp + 9.0 * delta, max_hp)
 		health_changed.emit(hp, max_hp)
 
 	var input := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or stun_time > 0.0:
 		input = Vector2.ZERO
 	var yaw_basis := Basis(Vector3.UP, cam.yaw)
 	var wish := yaw_basis * Vector3(input.x, 0.0, input.y)
@@ -125,7 +193,7 @@ func _physics_process(delta: float) -> void:
 
 func _ground(delta: float, wish: Vector3) -> void:
 	var sprinting := Input.is_action_pressed(&"sprint") and wish.length() > 0.1
-	var target_v := wish * (SPRINT if sprinting else WALK)
+	var target_v := wish * (SPRINT if sprinting else WALK) * move_scale()
 	var control := 14.0 if is_on_floor() else 4.0
 	if _stun > 0.0:
 		control = 1.0
@@ -139,7 +207,7 @@ func _ground(delta: float, wish: Vector3) -> void:
 			_last_air_jump = _time
 	else:
 		velocity.y -= GRAVITY * delta
-		if Input.is_action_just_pressed(&"jump") and Progress.is_unlocked(&"fly"):
+		if Input.is_action_just_pressed(&"jump") and Progress.is_unlocked(&"fly") and powers.has_flight():
 			if _time - _last_air_jump < 0.4 or velocity.y < 0.0:
 				toggle_flight()
 			_last_air_jump = _time
@@ -157,7 +225,7 @@ func _fly(delta: float, input: Vector2) -> void:
 		vertical -= 1.0
 	dir += Vector3.UP * vertical
 	var boosting := Input.is_action_pressed(&"sprint")
-	var speed := FLY_BOOST if boosting else FLY_SPEED
+	var speed := (FLY_BOOST if boosting else FLY_SPEED) * move_scale()
 	var target_v := Vector3.ZERO
 	if dir.length() > 0.05:
 		target_v = dir.normalized() * speed

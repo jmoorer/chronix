@@ -6,21 +6,14 @@ signal leveled_up(level: int, unlocked: StringName)
 signal combo(combo_name: String, bonus_xp: int, chain: int)
 signal heat_changed(heat: float)
 signal message(text: String)
+signal boss_started(boss: Node)
+signal boss_ended(boss: Node)
 
 const LEVEL_XP: Array[int] = [0, 90, 220, 400, 640, 940, 1300, 1750, 2300, 3000]
 const UNLOCKS: Dictionary[int, StringName] = {2: &"fly", 3: &"lift", 4: &"slam", 5: &"shield"}
-const POWER_NAMES: Dictionary[StringName, String] = {
-	&"push": "PUSH", &"grab": "GRAB", &"fly": "FLIGHT",
-	&"lift": "LIFT", &"slam": "METEOR SLAM", &"shield": "BULLET SHIELD",
-}
-const POWER_HINTS: Dictionary[StringName, String] = {
-	&"fly": "Press F (or double-tap SPACE in the air) to fly. SPACE/CTRL to rise and sink, SHIFT to boost.",
-	&"lift": "Press R to levitate everything around you. Pushing floating targets deals double damage.",
-	&"slam": "Press Q to slam down. The higher you fall from, the bigger the crater.",
-	&"shield": "Hold E to catch bullets. Release E or Push to send them back.",
-}
 const MAX_HEAT := 5.0
 
+var kinesis: StringName = &"tk"
 var xp: int = 0
 var level: int = 1
 var heat: float = 0.0
@@ -45,6 +38,14 @@ func reset() -> void:
 	_calm_time = 0.0
 	heat_changed.emit(heat)
 	_emit_xp()
+
+
+func power_name(slot: StringName) -> String:
+	return Kinesis.slot_name(kinesis, slot)
+
+
+func theme_color() -> Color:
+	return Kinesis.color(kinesis)
 
 
 func power_mult() -> float:

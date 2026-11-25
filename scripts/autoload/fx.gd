@@ -163,3 +163,102 @@ func damage_number(pos: Vector3, amount: float, color: Color = Color.WHITE, big:
 	tw.tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.55)
 	tw.tween_property(l, "outline_modulate:a", 0.0, 0.35).set_delay(0.55)
 	tw.chain().tween_callback(l.queue_free)
+
+
+## Jagged lightning bolt made of thin glowing segments; fades in ~0.15 s.
+func lightning(from: Vector3, to: Vector3, color: Color, width: float = 0.07,
+		jag: float = 0.6, life: float = 0.15) -> void:
+	var root := Node3D.new()
+	world().add_child(root)
+	var mat := additive(color, 3.0)
+	var segs := maxi(int(from.distance_to(to) / 1.2), 3)
+	var prev := from
+	var axis := (to - from).normalized()
+	var side := axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up := side.cross(axis).normalized()
+	for i in segs:
+		var k := float(i + 1) / segs
+		var p := from.lerp(to, k)
+		if i < segs - 1:
+			p += side * randf_range(-jag, jag) + up * randf_range(-jag, jag)
+		_segment(root, prev, p, width, mat)
+		if randf() < 0.25 and i < segs - 1:
+			var fork := p + (side * randf_range(-1, 1) + up * randf_range(-1, 1) + axis * 0.5).normalized() * randf_range(0.8, 1.8)
+			_segment(root, p, fork, width * 0.6, mat)
+		prev = p
+	var tw := root.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, life)
+	tw.tween_callback(root.queue_free)
+
+
+func _segment(parent: Node3D, a: Vector3, b: Vector3, width: float, mat: Material) -> void:
+	var len := a.distance_to(b)
+	if len < 0.01:
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(width, width, len)
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var mid := (a + b) * 0.5
+	var dir := (b - a).normalized()
+	var up_ref := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+	mi.global_transform = Transform3D(Basis.looking_at(dir, up_ref), mid)
+
+
+## Ground warning: a ring outline plus a disc that fills up until the hit lands.
+func telegraph(pos: Vector3, radius: float, color: Color, duration: float) -> void:
+	var outline := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.94
+	torus.outer_radius = 1.0
+	torus.rings = 48
+	torus.ring_segments = 4
+	outline.mesh = torus
+	var omat := additive(color, 2.0)
+	outline.material_override = omat
+	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world().add_child(outline)
+	outline.global_position = pos + Vector3.UP * 0.08
+	outline.scale = Vector3(radius, 0.2, radius)
+
+	var disc := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.0
+	cyl.bottom_radius = 1.0
+	cyl.height = 0.02
+	disc.mesh = cyl
+	var dmat := additive(Color(color.r, color.g, color.b, 0.35), 1.0)
+	disc.material_override = dmat
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world().add_child(disc)
+	disc.global_position = pos + Vector3.UP * 0.06
+	disc.scale = Vector3(0.05, 1, 0.05)
+	var tw := disc.create_tween()
+	tw.tween_property(disc, "scale", Vector3(radius, 1, radius), duration)
+	tw.tween_callback(disc.queue_free)
+	tw.tween_callback(outline.queue_free)
+
+
+## Stretched glowing cylinder between two points (beams). Caller owns and frees it.
+func make_beam(color: Color, radius: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = 1.0
+	cyl.radial_segments = 8
+	mi.mesh = cyl
+	mi.material_override = additive(color, 2.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func place_beam(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var len := maxf(a.distance_to(b), 0.01)
+	var dir := (b - a) / len
+	var x := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
+	var z := x.cross(dir).normalized()
+	mi.global_transform = Transform3D(Basis(x, dir * len, z), (a + b) * 0.5)

@@ -30,6 +30,7 @@ var tumbling := false
 var dead := false
 var struggle := false
 var hover := false
+var frozen := false
 
 var joints: Dictionary[StringName, Node3D] = {}
 var hand_l: Node3D
@@ -428,6 +429,9 @@ func _base_pose(delta: float) -> Dictionary:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if frozen and not dead:
+		_update_emission(delta)
+		return
 	var target := _base_pose(delta)
 	if _action != &"":
 		_action_t += delta

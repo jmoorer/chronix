@@ -124,7 +124,7 @@ func _add_shape_cyl(r: float, h: float, pos: Vector3) -> void:
 
 func _set_glow(on: bool) -> void:
 	for m in _mats:
-		m.emission = Powers.TK_COLOR if on else Color.BLACK
+		m.emission = Progress.theme_color() if on else Color.BLACK
 		m.emission_energy_multiplier = 0.22 if on else 0.0
 
 
@@ -179,7 +179,7 @@ func tk_push(vel: Vector3, _dmg: float, source: StringName) -> bool:
 	linear_velocity += vel * heavy
 	angular_velocity += Vector3(randf_range(-5, 5), randf_range(-3, 3), randf_range(-5, 5)) * heavy
 	_danger_time = 2.0
-	if type == Type.EXPLOSIVE and (source == &"bullet" or source == &"slam" or vel.length() > 22.0):
+	if type == Type.EXPLOSIVE and (source in [&"bullet", &"slam", &"fire", &"lightning", &"explosion"] or vel.length() > 22.0):
 		_explode.call_deferred()
 	return false
 

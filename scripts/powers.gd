@@ -1,5 +1,6 @@
 class_name Powers
 extends Node
+## Base power set (telekinesis). Pyro/Cryo/Electro subclasses override individual abilities.
 ## Telekinetic power set. Targets (Enemy, Prop) share a duck-typed tk_* interface:
 ## tk_center, tk_grab, tk_hold, tk_throw, tk_push, tk_lift, tk_airborne, tk_can_grab, tk_hold_distance.
 
@@ -11,6 +12,9 @@ const COOLDOWNS: Dictionary[StringName, float] = {
 }
 
 var player: Player
+var color: Color = TK_COLOR
+var cooldown_max: Dictionary[StringName, float] = {}
+var beaming := false
 var strain := 0.0
 var overloaded := false
 var cooldowns: Dictionary[StringName, float] = {}
@@ -31,10 +35,13 @@ var _shield_mesh: MeshInstance3D
 var _shield_mat: StandardMaterial3D
 var _hand_fx: Array[CPUParticles3D] = []
 var _nosebleed_warned := false
+var _trail: CPUParticles3D
 
 
 func _ready() -> void:
-	for k: StringName in COOLDOWNS:
+	if cooldown_max.is_empty():
+		cooldown_max = COOLDOWNS.duplicate()
+	for k: StringName in cooldown_max:
 		cooldowns[k] = 0.0
 	_build_shield()
 	_build_hand_fx.call_deferred()
@@ -46,7 +53,7 @@ func _build_shield() -> void:
 	s.radius = 1.7
 	s.height = 3.4
 	_shield_mesh.mesh = s
-	_shield_mat = Fx.additive(TK_COLOR, 0.6)
+	_shield_mat = Fx.additive(color, 0.6)
 	_shield_mat.albedo_color.a = 0.0
 	_shield_mesh.material_override = _shield_mat
 	_shield_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -65,7 +72,7 @@ func _build_hand_fx() -> void:
 		m.radius = 0.04
 		m.height = 0.08
 		p.mesh = m
-		p.material_override = Fx.additive(TK_COLOR, 2.5)
+		p.material_override = Fx.additive(color, 2.5)
 		p.gravity = Vector3(0, 1.5, 0)
 		p.spread = 180.0
 		p.initial_velocity_min = 0.3
@@ -77,14 +84,82 @@ func _build_hand_fx() -> void:
 		p.emitting = false
 		hand.add_child(p)
 		_hand_fx.append(p)
+	_trail = CPUParticles3D.new()
+	_trail.amount = 60
+	_trail.lifetime = 0.5
+	_trail.local_coords = false
+	var tm := SphereMesh.new()
+	tm.radius = 0.12
+	tm.height = 0.24
+	_trail.mesh = tm
+	_trail.material_override = Fx.additive(color, 1.6)
+	_trail.direction = Vector3.DOWN
+	_trail.spread = 15.0
+	_trail.initial_velocity_min = 3.0
+	_trail.initial_velocity_max = 6.0
+	_trail.gravity = Vector3.ZERO
+	var tcurve := Curve.new()
+	tcurve.add_point(Vector2(0, 1))
+	tcurve.add_point(Vector2(1, 0))
+	_trail.scale_amount_curve = tcurve
+	_trail.position = Vector3(0, 0.3, 0)
+	_trail.emitting = false
+	player.add_child(_trail)
 
 
 func wants_aim_facing() -> bool:
-	return _aim_timer > 0.0 or charging or held != null or shield_active
+	return _aim_timer > 0.0 or charging or held != null or shield_active or beaming
+
+
+func has_flight() -> bool:
+	return true
 
 
 func can_use(power: StringName) -> bool:
-	return Progress.is_unlocked(power) and cooldowns[power] <= 0.0 and not overloaded and not player.dead
+	return Progress.is_unlocked(power) and cooldowns[power] <= 0.0 and not overloaded \
+		and not player.dead and player.stun_time <= 0.0
+
+
+func hand_pos() -> Vector3:
+	return player.rig.hand_r.global_position
+
+
+func alive_enemies() -> Array[Enemy]:
+	var out: Array[Enemy] = []
+	for n in get_tree().get_nodes_in_group(&"enemies_alive"):
+		var e := n as Enemy
+		if e and is_instance_valid(e):
+			out.append(e)
+	return out
+
+
+func enemies_in_radius(pos: Vector3, radius: float) -> Array[Enemy]:
+	var out: Array[Enemy] = []
+	for e in alive_enemies():
+		if e.tk_center().distance_to(pos) <= radius:
+			out.append(e)
+	return out
+
+
+## Alive enemy closest to the view ray within max_angle (radians) and reach.
+func enemy_near_crosshair(max_angle: float, reach: float) -> Enemy:
+	var cam_pos := player.cam.camera.global_position
+	var fwd := player.cam.forward()
+	var best: Enemy = null
+	var best_score := INF
+	for e in alive_enemies():
+		var to := e.tk_center() - cam_pos
+		var dist := to.length()
+		if dist > reach or dist < 0.5:
+			continue
+		var ang := acos(clampf(to.normalized().dot(fwd), -1.0, 1.0))
+		if ang > max_angle + atan2(1.0, dist):
+			continue
+		var score := ang * 10.0 + dist * 0.02
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
 
 
 func _mult() -> float:
@@ -139,7 +214,7 @@ func _physics_process(delta: float) -> void:
 		_handle_grab()
 		if Input.is_action_just_pressed(&"fly"):
 			if Progress.is_unlocked(&"fly"):
-				player.toggle_flight()
+				_on_fly_pressed()
 			else:
 				_locked_msg(&"fly")
 		if Input.is_action_just_pressed(&"lift"):
@@ -156,18 +231,30 @@ func _physics_process(delta: float) -> void:
 	_update_hold(delta)
 	_update_caught(delta)
 
-	var glowing := charging or held != null or shield_active
+	var glowing := charging or held != null or shield_active or beaming
 	for p in _hand_fx:
 		p.emitting = glowing
 	var glow_energy := 0.0
 	if glowing:
 		glow_energy = 0.12 + charge * 0.5
-	player.rig.set_glow(TK_COLOR, glow_energy)
+	player.rig.set_glow(color, glow_energy)
+	if _trail:
+		_trail.emitting = player.flying
+	_tick(delta)
+
+
+## Per-frame hook for subclasses (zones, beams, timed effects).
+func _tick(_delta: float) -> void:
+	pass
+
+
+func _on_fly_pressed() -> void:
+	player.toggle_flight()
 
 
 func _locked_msg(power: StringName) -> void:
 	Progress.toast("%s unlocks at LEVEL %d. Use your powers to grow stronger." % [
-		Progress.POWER_NAMES[power], Progress.unlock_level(power)])
+		Progress.power_name(power), Progress.unlock_level(power)])
 
 
 # --- PUSH ---------------------------------------------------------------------
@@ -200,7 +287,7 @@ func _fire_push(c: float) -> void:
 	var force := (15.0 + 17.0 * c) * (0.9 + 0.1 * mult)
 	var dmg := (12.0 + 30.0 * c) * mult
 	add_strain(9.0 + 16.0 * c)
-	cooldowns[&"push"] = COOLDOWNS[&"push"]
+	cooldowns[&"push"] = cooldown_max[&"push"]
 	_aim_timer = 1.2
 	var origin := player.chest()
 	var dir := player.aim_dir_from(origin)
@@ -303,7 +390,7 @@ func _try_grab() -> void:
 			best_score = score
 			best = n
 	if best == null:
-		Fx.burst(player.aim_point(40.0), TK_COLOR, 6, 3.0, 0.08, 0.3)
+		Fx.burst(player.aim_point(40.0), color, 6, 3.0, 0.08, 0.3)
 		Sfx.play(&"click", -8.0)
 		return
 	var ok: bool = best.call(&"tk_can_grab")
@@ -319,8 +406,8 @@ func _try_grab() -> void:
 	player.rig.play(&"grab", 0.35)
 	Sfx.play(&"grab", -3.0)
 	var c: Vector3 = held.call(&"tk_center")
-	Fx.ring(c, 1.8, TK_COLOR, 0.35, player.cam.forward())
-	Fx.burst(c, TK_COLOR, 12, 4.0, 0.08, 0.5, Vector3.UP, 180.0, 2.0)
+	Fx.ring(c, 1.8, color, 0.35, player.cam.forward())
+	Fx.burst(c, color, 12, 4.0, 0.08, 0.5, Vector3.UP, 180.0, 2.0)
 	Progress.add_xp(2)
 
 
@@ -335,7 +422,7 @@ func _throw(power_scale: float) -> void:
 	var speed := (26.0 + 14.0 * minf(_hold_time, 1.0)) * (0.9 + 0.1 * _mult()) * power_scale
 	held.call(&"tk_throw", dir * speed)
 	_clear_held()
-	cooldowns[&"grab"] = COOLDOWNS[&"grab"]
+	cooldowns[&"grab"] = cooldown_max[&"grab"]
 	_aim_timer = 0.8
 	player.rig.play(&"throw", 0.45)
 	Sfx.play(&"whoosh", 0.0, 1.0)
@@ -367,15 +454,15 @@ func _lift() -> void:
 		if did:
 			count += 1
 	add_strain(24.0)
-	cooldowns[&"lift"] = COOLDOWNS[&"lift"]
+	cooldowns[&"lift"] = cooldown_max[&"lift"]
 	_aim_timer = 1.0
 	player.rig.play(&"lift", 0.9)
 	Sfx.play(&"lift", 0.0)
 	Sfx.play(&"boom", -10.0, 1.6)
 	var ground := Vector3(origin.x, origin.y + 0.15, origin.z)
-	Fx.ring(ground, radius, TK_COLOR, 0.6)
-	Fx.ring(ground + Vector3.UP * 0.5, radius * 0.7, TK_COLOR, 0.8)
-	Fx.burst(ground, TK_COLOR, 40, 9.0, 0.1, 1.0, Vector3.UP, 30.0, 0.0)
+	Fx.ring(ground, radius, color, 0.6)
+	Fx.ring(ground + Vector3.UP * 0.5, radius * 0.7, color, 0.8)
+	Fx.burst(ground, color, 40, 9.0, 0.1, 1.0, Vector3.UP, 30.0, 0.0)
 	Fx.dust(ground, 24, 9.0)
 	Fx.shake(0.3)
 	if count >= 2:
@@ -386,7 +473,7 @@ func _lift() -> void:
 # --- SLAM -----------------------------------------------------------------------
 
 func _start_slam() -> void:
-	cooldowns[&"slam"] = COOLDOWNS[&"slam"]
+	cooldowns[&"slam"] = cooldown_max[&"slam"]
 	add_strain(18.0)
 	_aim_timer = 0.0
 	slamming = true
@@ -439,22 +526,36 @@ func _slam_impact(height: float) -> void:
 		var counted: bool = n.call(&"tk_push", launch, dmg * falloff, &"slam")
 		if counted:
 			hits += 1
+		_on_slam_target(n, falloff, h)
 	player.rig.play(&"slam", 0.65)
 	var ground := pos + Vector3.UP * 0.1
-	Fx.ring(ground, radius, TK_COLOR, 0.5, Vector3.UP, 0.15)
+	Fx.ring(ground, radius, color, 0.5, Vector3.UP, 0.15)
 	Fx.ring(ground, radius * 1.4, Color(1.0, 0.9, 0.7, 0.5), 0.7, Vector3.UP, 0.05)
-	Fx.sphere_flash(ground, radius * 0.4, Color(TK_COLOR.r, TK_COLOR.g, TK_COLOR.b, 0.6), 0.3)
+	Fx.sphere_flash(ground, radius * 0.4, Color(color.r, color.g, color.b, 0.6), 0.3)
 	Fx.dust(ground, 30 + int(h), 10.0 + h * 0.3)
 	Fx.burst(ground, Color(0.3, 0.3, 0.32), 20, 12.0, 0.3, 1.2, Vector3.UP, 50.0, -20.0)
 	Fx.shake(0.45 + minf(h / 25.0, 0.55))
 	Fx.fov_kick(10.0)
 	Fx.hit_stop(0.06 + minf(h / 200.0, 0.08))
 	Sfx.play(&"boom", 2.0, 1.1 - minf(h / 60.0, 0.4))
+	_on_slam_landed(ground, radius, h)
 	if h >= 12.0:
-		Progress.register_combo("METEOR STRIKE", 30 + int(h))
+		Progress.register_combo(_slam_combo_name(), 30 + int(h))
 	Progress.add_xp(4 + hits * 5)
 	if hits > 0:
 		Progress.notify_combat()
+
+
+func _on_slam_target(_n: Node3D, _falloff: float, _h: float) -> void:
+	pass
+
+
+func _on_slam_landed(_pos: Vector3, _radius: float, _h: float) -> void:
+	pass
+
+
+func _slam_combo_name() -> String:
+	return "METEOR STRIKE"
 
 
 # --- SHIELD ---------------------------------------------------------------------
@@ -483,7 +584,7 @@ func _end_shield(fire: bool) -> void:
 	shield_active = false
 	_shield_mesh.visible = false
 	player.rig.shielding = false
-	cooldowns[&"shield"] = COOLDOWNS[&"shield"]
+	cooldowns[&"shield"] = cooldown_max[&"shield"]
 	if fire and caught.size() > 0:
 		_release_caught(player.aim_dir_from(player.chest()))
 
@@ -491,7 +592,7 @@ func _end_shield(fire: bool) -> void:
 func catch_projectile(p: Projectile) -> void:
 	caught.append(p)
 	Sfx.play(&"catch", -6.0, 1.0 + caught.size() * 0.05)
-	Fx.burst(p.global_position, TK_COLOR, 5, 3.0, 0.06, 0.3)
+	Fx.burst(p.global_position, color, 5, 3.0, 0.06, 0.3)
 	Progress.add_xp(1)
 
 
@@ -524,6 +625,6 @@ func _release_caught(dir: Vector3) -> void:
 		p.release((target_dir + spread).normalized() * 70.0)
 		i += 1
 	caught.clear()
-	Fx.ring(origin, 2.5, TK_COLOR, 0.3, dir)
+	Fx.ring(origin, 2.5, color, 0.3, dir)
 	Sfx.play(&"shot", 0.0, 0.7)
 	Progress.register_combo("RETURN TO SENDER", 8 * n)

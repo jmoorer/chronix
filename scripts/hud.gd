@@ -52,6 +52,11 @@ var _toast_tw: Tween
 var _banner_tw: Tween
 var _hint_tw: Tween
 var _vignette := 0.0
+var _theme := Color(0.45, 0.82, 1.0)
+var _boss: Enemy = null
+var _boss_box: Control
+var _boss_name: Label
+var _boss_bar: ProgressBar
 
 
 func _ready() -> void:
@@ -59,6 +64,7 @@ func _ready() -> void:
 	font = SystemFont.new()
 	font.font_names = PackedStringArray(["Impact", "Futura", "Helvetica Neue", "Arial Black", "Sans-Serif"])
 	font.font_weight = 800
+	_theme = Progress.theme_color()
 	_root = Control.new()
 	_place(_root, Control.PRESET_FULL_RECT, Vector2.ZERO)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -69,6 +75,7 @@ func _ready() -> void:
 	_build_top_right()
 	_build_slots()
 	_build_center()
+	_build_boss_bar()
 	_build_pause()
 	_build_game_over()
 
@@ -77,10 +84,12 @@ func _ready() -> void:
 	Progress.combo.connect(_on_combo)
 	Progress.heat_changed.connect(_on_heat)
 	Progress.message.connect(show_toast)
+	Progress.boss_started.connect(_on_boss_started)
+	Progress.boss_ended.connect(_on_boss_ended)
 	player.health_changed.connect(_on_health)
 	Progress.reset()
 	_on_health(player.hp, player.max_hp)
-	show_hint("LMB: tap to Push, hold to charge a Force Wave.   RMB: hold to Grab, release to Throw.\nGrab cops and thugs and throw them into each other. Using powers makes you stronger.", 12.0)
+	show_hint(Kinesis.hint(Progress.kinesis, &"start"), 12.0)
 
 
 # --- builders ---------------------------------------------------------------------
@@ -141,10 +150,10 @@ func _build_top_left() -> void:
 	box.position = Vector2(28, 22)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(box)
-	box.add_child(_label("TELEKINESIS", 16, Color(0.6, 0.85, 1.0), 6))
+	box.add_child(_label(Kinesis.NAMES[Progress.kinesis], 16, _theme.lightened(0.2), 6))
 	_level_label = _label("LEVEL 1", 40, Color.WHITE)
 	box.add_child(_level_label)
-	_xp_bar = _bar(Color(0.45, 0.82, 1.0), Vector2(300, 12))
+	_xp_bar = _bar(_theme, Vector2(300, 12))
 	box.add_child(_xp_bar)
 
 
@@ -157,8 +166,8 @@ func _build_bottom_left() -> void:
 	box.add_child(_label("HEALTH", 16, Color(1, 0.6, 0.6), 6))
 	_hp_bar = _bar(Color(0.9, 0.22, 0.2), Vector2(340, 18))
 	box.add_child(_hp_bar)
-	box.add_child(_label("STRAIN", 16, Color(0.6, 0.85, 1.0), 6))
-	_strain_bar = _bar(Color(0.45, 0.82, 1.0), Vector2(340, 14))
+	box.add_child(_label("STRAIN", 16, _theme.lightened(0.2), 6))
+	_strain_bar = _bar(_theme, Vector2(340, 14))
 	_strain_fill = _strain_bar.get_theme_stylebox(&"fill") as StyleBoxFlat
 	box.add_child(_strain_bar)
 
@@ -194,13 +203,13 @@ func _build_slots() -> void:
 		sb.bg_color = Color(0.03, 0.06, 0.1, 0.75)
 		sb.set_corner_radius_all(6)
 		sb.set_border_width_all(2)
-		sb.border_color = Color(0.45, 0.82, 1.0, 0.35)
+		sb.border_color = Color(_theme.r, _theme.g, _theme.b, 0.35)
 		p.add_theme_stylebox_override(&"panel", sb)
 		row.add_child(p)
-		var key := _label(SLOT_KEYS[id], 22, Color(0.6, 0.88, 1.0), 6)
+		var key := _label(SLOT_KEYS[id], 22, _theme.lightened(0.25), 6)
 		key.position = Vector2(8, 4)
 		p.add_child(key)
-		var nm := _label(Progress.POWER_NAMES[id], 14, Color.WHITE, 5)
+		var nm := _label(Progress.power_name(id), 14, Color.WHITE, 5)
 		nm.position = Vector2(8, 44)
 		nm.size = Vector2(92, 20)
 		nm.clip_text = true
@@ -241,13 +250,13 @@ func _build_center() -> void:
 
 	_banner = _label("", 64, Color(0.6, 0.9, 1.0), 12)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(-600, 120), Vector2(1200, 80))
+	_place(_banner, Control.PRESET_CENTER_TOP, Vector2(-600, 160), Vector2(1200, 80))
 	_banner.pivot_offset = Vector2(600, 40)
 	_banner.modulate.a = 0.0
 	_root.add_child(_banner)
 	_banner_sub = _label("", 26, Color.WHITE, 8)
 	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_banner_sub, Control.PRESET_CENTER_TOP, Vector2(-600, 200), Vector2(1200, 40))
+	_place(_banner_sub, Control.PRESET_CENTER_TOP, Vector2(-600, 240), Vector2(1200, 40))
 	_banner_sub.modulate.a = 0.0
 	_root.add_child(_banner_sub)
 
@@ -263,6 +272,44 @@ func _build_center() -> void:
 	_place(_hint, Control.PRESET_CENTER_TOP, Vector2(-460, 24), Vector2(920, 60))
 	_hint.modulate.a = 0.0
 	_root.add_child(_hint)
+
+
+func _build_boss_bar() -> void:
+	_boss_box = VBoxContainer.new()
+	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_boss_box, Control.PRESET_CENTER_TOP, Vector2(-360, 92), Vector2(720, 0))
+	_boss_box.visible = false
+	_root.add_child(_boss_box)
+	_boss_name = _label("", 26, Color(1.0, 0.45, 0.4), 8)
+	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_box.add_child(_boss_name)
+	_boss_bar = _bar(Color(0.85, 0.15, 0.15), Vector2(720, 20))
+	_boss_box.add_child(_boss_bar)
+
+
+func _on_boss_started(boss: Node) -> void:
+	_boss = boss as Enemy
+	if _boss == null:
+		return
+	var title: String = boss.get(&"title")
+	_boss_name.text = title
+	_boss_bar.value = 100.0
+	_boss_box.visible = true
+	_banner.text = title
+	_banner_sub.text = "BOSS ENCOUNTER"
+	_show_banner(Color(1.0, 0.4, 0.35))
+	Sfx.play(&"boom", 0.0, 0.5)
+	Fx.shake(0.4)
+
+
+func _on_boss_ended(boss: Node) -> void:
+	if boss != _boss:
+		return
+	_boss = null
+	_boss_box.visible = false
+	_banner.text = "BOSS DEFEATED"
+	_banner_sub.text = "Your legend grows."
+	_show_banner(Color(1.0, 0.85, 0.4))
 
 
 func _panel(title: String) -> Control:
@@ -348,7 +395,7 @@ func _process(delta: float) -> void:
 	var pw := player.powers
 	_strain_bar.value = pw.strain
 	var hot := pw.strain / 100.0
-	_strain_fill.bg_color = Color(0.45, 0.82, 1.0).lerp(Color(1.0, 0.2, 0.2), clampf((hot - 0.5) * 2.0, 0.0, 1.0))
+	_strain_fill.bg_color = _theme.lerp(Color(1.0, 0.2, 0.2), clampf((hot - 0.5) * 2.0, 0.0, 1.0))
 	if pw.overloaded:
 		_strain_fill.bg_color = Color(1.0, 0.1, 0.1) if fmod(Time.get_ticks_msec() * 0.008, 2.0) > 1.0 else Color(0.5, 0.05, 0.05)
 
@@ -365,7 +412,7 @@ func _process(delta: float) -> void:
 		_slot_lock[id].visible = not unlocked
 		var p := _slot_panels[id]
 		p.modulate = Color(1, 1, 1, 1) if unlocked else Color(0.55, 0.55, 0.6, 0.8)
-		var cd_total: float = Powers.COOLDOWNS[id]
+		var cd_total: float = pw.cooldown_max[id]
 		var frac := 0.0
 		if cd_total > 0.0:
 			frac = clampf(pw.cooldowns[id] / cd_total, 0.0, 1.0)
@@ -377,31 +424,33 @@ func _process(delta: float) -> void:
 			&"push":
 				active = pw.charging
 			&"grab":
-				active = pw.held != null
+				active = pw.held != null or pw.beaming
 			&"fly":
-				active = player.flying
+				active = player.flying or pw.cooldowns[id] > 0.0 and not pw.has_flight()
 			&"shield":
 				active = pw.shield_active
 			&"slam":
 				active = pw.slamming
 		var sb := p.get_theme_stylebox(&"panel") as StyleBoxFlat
-		sb.border_color = Color(0.6, 0.95, 1.0, 1.0) if active else Color(0.45, 0.82, 1.0, 0.35)
+		sb.border_color = _theme.lightened(0.3) if active else Color(_theme.r, _theme.g, _theme.b, 0.35)
 	_kills_label.text = "TAKEDOWNS %d" % Progress.kills
+	if _boss and is_instance_valid(_boss):
+		_boss_bar.value = lerpf(_boss_bar.value, _boss.hp / _boss.max_hp * 100.0, 1.0 - exp(-10.0 * delta))
 	_crosshair.queue_redraw()
 
 
 func _draw_crosshair() -> void:
 	var pw := player.powers
 	var col := Color(1, 1, 1, 0.85)
-	if pw.held != null:
-		col = Color(0.5, 0.9, 1.0)
+	if pw.held != null or pw.beaming:
+		col = _theme.lightened(0.3)
 	var r := 10.0 + pw.charge * 14.0
 	_crosshair.draw_circle(Vector2.ZERO, 2.5, col)
 	_crosshair.draw_arc(Vector2.ZERO, r, 0.0, TAU, 32, Color(col.r, col.g, col.b, 0.5), 2.0, true)
 	if pw.charge > 0.0:
-		_crosshair.draw_arc(Vector2.ZERO, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * pw.charge, 32, Color(0.5, 0.9, 1.0), 3.0, true)
+		_crosshair.draw_arc(Vector2.ZERO, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * pw.charge, 32, _theme.lightened(0.3), 3.0, true)
 	if pw.caught.size() > 0:
-		_crosshair.draw_string(font, Vector2(18, 30), "x%d" % pw.caught.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.5, 0.9, 1.0))
+		_crosshair.draw_string(font, Vector2(18, 30), "x%d" % pw.caught.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, _theme.lightened(0.3))
 
 
 func _on_health(hp: float, max_hp: float) -> void:
@@ -420,12 +469,20 @@ func _on_level_up(level: int, unlocked: StringName) -> void:
 	Fx.shake(0.3)
 	_banner.text = "POWER SURGE  -  LEVEL %d" % level
 	if unlocked != &"":
-		_banner_sub.text = "NEW POWER: %s  [%s]" % [Progress.POWER_NAMES[unlocked], SLOT_KEYS[unlocked]]
-		show_hint(Progress.POWER_HINTS[unlocked], 9.0)
+		_banner_sub.text = "NEW POWER: %s  [%s]" % [Progress.power_name(unlocked), SLOT_KEYS[unlocked]]
+		show_hint(Kinesis.hint(Progress.kinesis, unlocked), 9.0)
 	else:
 		_banner_sub.text = "Your powers grow stronger  (+18% force)"
-	if level == 3:
+	if level == 3 and Progress.kinesis == &"tk":
 		_banner_sub.text += "   -  You can now lift cars"
+	_show_banner(Color(0.6, 0.9, 1.0))
+	if player:
+		Fx.ring(player.global_position + Vector3.UP * 0.2, 6.0, _theme, 0.8)
+		Fx.burst(player.chest(), _theme, 40, 6.0, 0.1, 1.0, Vector3.UP, 60.0, 2.0)
+
+
+func _show_banner(col: Color) -> void:
+	_banner.add_theme_color_override(&"font_color", col)
 	if _banner_tw:
 		_banner_tw.kill()
 	_banner.scale = Vector2(1.6, 1.6)
@@ -436,9 +493,6 @@ func _on_level_up(level: int, unlocked: StringName) -> void:
 	_banner_tw.chain().tween_interval(2.6)
 	_banner_tw.chain().set_parallel().tween_property(_banner, "modulate:a", 0.0, 0.5)
 	_banner_tw.tween_property(_banner_sub, "modulate:a", 0.0, 0.5)
-	if player:
-		Fx.ring(player.global_position + Vector3.UP * 0.2, 6.0, Powers.TK_COLOR, 0.8)
-		Fx.burst(player.chest(), Powers.TK_COLOR, 40, 6.0, 0.1, 1.0, Vector3.UP, 60.0, 2.0)
 
 
 func _on_combo(combo_name: String, bonus: int, chain: int) -> void:
