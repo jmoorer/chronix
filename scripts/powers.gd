@@ -49,9 +49,7 @@ func _ready() -> void:
 
 func _build_shield() -> void:
 	_shield_mesh = MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 1.7
-	s.height = 3.4
+	var s := Fx.low_sphere(1.7, 24)
 	_shield_mesh.mesh = s
 	_shield_mat = Fx.additive(color, 0.6)
 	_shield_mat.albedo_color.a = 0.0
@@ -65,12 +63,11 @@ func _build_shield() -> void:
 func _build_hand_fx() -> void:
 	for hand: Node3D in [player.rig.hand_l, player.rig.hand_r]:
 		var p := CPUParticles3D.new()
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.amount = 24
 		p.lifetime = 0.35
 		p.local_coords = false
-		var m := SphereMesh.new()
-		m.radius = 0.04
-		m.height = 0.08
+		var m := Fx.low_sphere(0.04, 8)
 		p.mesh = m
 		p.material_override = Fx.additive(color, 2.5)
 		p.gravity = Vector3(0, 1.5, 0)
@@ -85,12 +82,11 @@ func _build_hand_fx() -> void:
 		hand.add_child(p)
 		_hand_fx.append(p)
 	_trail = CPUParticles3D.new()
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_trail.amount = 60
 	_trail.lifetime = 0.5
 	_trail.local_coords = false
-	var tm := SphereMesh.new()
-	tm.radius = 0.12
-	tm.height = 0.24
+	var tm := Fx.low_sphere(0.12, 8)
 	_trail.mesh = tm
 	_trail.material_override = Fx.additive(color, 1.6)
 	_trail.direction = Vector3.DOWN

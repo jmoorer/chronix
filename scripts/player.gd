@@ -62,15 +62,14 @@ func _ready() -> void:
 	add_child(powers)
 
 	_status_fx = CPUParticles3D.new()
+	_status_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_status_fx.amount = 24
 	_status_fx.lifetime = 0.5
 	_status_fx.local_coords = false
 	_status_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_status_fx.emission_box_extents = Vector3(0.3, 0.8, 0.3)
 	_status_fx.position = Vector3(0, 1.0, 0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.07
-	sm.height = 0.14
+	var sm := Fx.low_sphere(0.07, 8)
 	_status_fx.mesh = sm
 	var smat := Fx.additive(Color.WHITE, 1.0)
 	smat.vertex_color_use_as_albedo = true

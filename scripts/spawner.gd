@@ -4,7 +4,7 @@ extends Node
 ## and a boss encounter at levels 3, 6 and 9.
 
 const MAX_ALIVE := 16
-const MAX_CORPSES := 18
+const MAX_CORPSES := 10
 
 var player: Player
 var world: Node3D

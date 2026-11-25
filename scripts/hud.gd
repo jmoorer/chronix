@@ -52,6 +52,7 @@ var _toast_tw: Tween
 var _banner_tw: Tween
 var _hint_tw: Tween
 var _vignette := 0.0
+var _perf: Label
 var _theme := Color(0.45, 0.82, 1.0)
 var _boss: Enemy = null
 var _boss_box: Control
@@ -76,6 +77,10 @@ func _ready() -> void:
 	_build_slots()
 	_build_center()
 	_build_boss_bar()
+	_perf = _label("", 16, Color(0.7, 1.0, 0.7), 5)
+	_place(_perf, Control.PRESET_TOP_LEFT, Vector2(28, 120))
+	_perf.visible = false
+	_root.add_child(_perf)
 	_build_pause()
 	_build_game_over()
 
@@ -365,6 +370,9 @@ func _build_game_over() -> void:
 # --- runtime ----------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.physical_keycode == KEY_F3:
+		_perf.visible = not _perf.visible
 	if event.is_action_pressed(&"pause") and not _over_panel.visible:
 		if get_tree().paused:
 			_resume()
@@ -434,6 +442,13 @@ func _process(delta: float) -> void:
 		var sb := p.get_theme_stylebox(&"panel") as StyleBoxFlat
 		sb.border_color = _theme.lightened(0.3) if active else Color(_theme.r, _theme.g, _theme.b, 0.35)
 	_kills_label.text = "TAKEDOWNS %d" % Progress.kills
+	if _perf.visible:
+		_perf.text = "FPS %d   %.1f ms\ndraw calls %d   tris %dk\nnodes %d   enemies %d" % [
+			Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+			get_tree().get_nodes_in_group(&"enemies").size()]
 	if _boss and is_instance_valid(_boss):
 		_boss_bar.value = lerpf(_boss_bar.value, _boss.hp / _boss.max_hp * 100.0, 1.0 - exp(-10.0 * delta))
 	_crosshair.queue_redraw()

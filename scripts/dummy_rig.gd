@@ -46,6 +46,7 @@ var _action_t := 0.0
 var _action_len := 1.0
 var _drop := 0.0
 var _materials: Array[StandardMaterial3D] = []
+static var _mesh_cache: Dictionary[String, Mesh] = {}
 var _base_emission := Color(0, 0, 0)
 var _base_energy := 0.0
 var _flash_energy := 0.0
@@ -110,32 +111,35 @@ func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot: Vector3
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot
+	if mesh.get_aabb().get_longest_axis_size() < 0.3:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
 
 func _box(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
-	return b
+	var key := "b%s" % size
+	if not _mesh_cache.has(key):
+		var b := BoxMesh.new()
+		b.size = size
+		_mesh_cache[key] = b
+	return _mesh_cache[key]
 
 
 func _sphere(r: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	s.radial_segments = 16
-	s.rings = 8
-	return s
+	return Fx.low_sphere(r, 12)
 
 
 func _capsule(r: float, h: float) -> CapsuleMesh:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = maxf(h, r * 2.0)
-	c.radial_segments = 12
-	c.rings = 4
-	return c
+	var key := "c%s_%s" % [r, h]
+	if not _mesh_cache.has(key):
+		var c := CapsuleMesh.new()
+		c.radius = r
+		c.height = maxf(h, r * 2.0)
+		c.radial_segments = 10
+		c.rings = 2
+		_mesh_cache[key] = c
+	return _mesh_cache[key]
 
 
 func _build() -> void:

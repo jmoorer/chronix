@@ -40,7 +40,8 @@ static func setup_environment(root: Node3D, menu: bool) -> void:
 	sun.light_color = Color(1.0, 0.72, 0.5)
 	sun.light_energy = 1.6 if not menu else 0.9
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 140.0
+	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	root.add_child(sun)
 
 	var env := Environment.new()

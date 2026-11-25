@@ -89,9 +89,7 @@ func _ready() -> void:
 			_mat = Fx.additive(col, 2.0)
 			_add_trail(col, 0.05, 16)
 		Kind.GRENADE:
-			var g := SphereMesh.new()
-			g.radius = 0.16
-			g.height = 0.32
+			var g := Fx.low_sphere(0.16, 12)
 			mi.mesh = g
 			_mat = StandardMaterial3D.new()
 			_mat.albedo_color = Color(0.15, 0.17, 0.12)
@@ -99,9 +97,7 @@ func _ready() -> void:
 			_mat.emission = Color(1, 0.1, 0.05)
 			_mat.emission_energy_multiplier = 1.0
 		_:
-			var s := SphereMesh.new()
-			s.radius = 0.28 * size
-			s.height = 0.56 * size
+			var s := Fx.low_sphere(0.28 * size, 12)
 			mi.mesh = s
 			_mat = Fx.additive(col, 2.5)
 			_add_trail(col, 0.1 * size, 30)
@@ -111,12 +107,11 @@ func _ready() -> void:
 
 func _add_trail(col: Color, radius: float, amount: int) -> void:
 	var trail := CPUParticles3D.new()
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	trail.amount = amount
 	trail.lifetime = 0.4
 	trail.local_coords = false
-	var tm := SphereMesh.new()
-	tm.radius = radius
-	tm.height = radius * 2.0
+	var tm := Fx.low_sphere(radius, 8)
 	trail.mesh = tm
 	trail.material_override = Fx.additive(col, 1.5)
 	trail.gravity = Vector3(0, 2.0 if kind == Kind.FIRE else 0.0, 0)

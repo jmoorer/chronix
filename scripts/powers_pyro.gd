@@ -26,12 +26,11 @@ func _ready() -> void:
 
 func _build_flame() -> void:
 	_flame = CPUParticles3D.new()
+	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flame.amount = 140
 	_flame.lifetime = 0.55
 	_flame.local_coords = false
-	var m := SphereMesh.new()
-	m.radius = 0.16
-	m.height = 0.32
+	var m := Fx.low_sphere(0.16, 8)
 	_flame.mesh = m
 	var mat := Fx.additive(Color.WHITE, 1.0)
 	mat.vertex_color_use_as_albedo = true
@@ -223,6 +222,7 @@ func _tick(delta: float) -> void:
 
 func _fire_zone(pos: Vector3, radius: float, duration: float, ring: bool) -> void:
 	var p := CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.amount = int(radius * (14.0 if ring else 9.0))
 	p.lifetime = 0.7
 	p.local_coords = false
@@ -231,9 +231,7 @@ func _fire_zone(pos: Vector3, radius: float, duration: float, ring: bool) -> voi
 	p.emission_ring_radius = radius
 	p.emission_ring_inner_radius = radius - 0.8 if ring else 0.0
 	p.emission_ring_height = 0.1
-	var m := SphereMesh.new()
-	m.radius = 0.18
-	m.height = 0.36
+	var m := Fx.low_sphere(0.18, 8)
 	p.mesh = m
 	var mat := Fx.additive(Color.WHITE, 1.0)
 	mat.vertex_color_use_as_albedo = true

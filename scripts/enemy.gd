@@ -152,15 +152,14 @@ func _add_tag(text: String, col: Color, height: float) -> Label3D:
 
 func _build_status_fx() -> void:
 	_status_fx = CPUParticles3D.new()
+	_status_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_status_fx.amount = 20
 	_status_fx.lifetime = 0.5
 	_status_fx.local_coords = false
 	_status_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_status_fx.emission_box_extents = Vector3(0.3, 0.8, 0.3) * rig.scale.x
 	_status_fx.position = Vector3(0, 1.0 * rig.scale.y, 0)
-	var sm := SphereMesh.new()
-	sm.radius = 0.08
-	sm.height = 0.16
+	var sm := Fx.low_sphere(0.08, 8)
 	_status_fx.mesh = sm
 	var smat := Fx.additive(Color.WHITE, 1.0)
 	smat.vertex_color_use_as_albedo = true
@@ -520,7 +519,7 @@ func _physics_process(delta: float) -> void:
 			_lifted(delta)
 	if dead:
 		_dead_time += delta
-		if _dead_time > 25.0:
+		if _dead_time > 15.0:
 			queue_free()
 
 

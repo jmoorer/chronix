@@ -207,14 +207,14 @@ static func _park(parent: Node3D, center: Vector3, rng: RandomNumberGenerator) -
 		var h := rng.randf_range(3.0, 5.5)
 		var body := _static_box(parent, Vector3(0.5, h, 0.5), p + Vector3(0, h * 0.5, 0), trunk_mat)
 		var crown := MeshInstance3D.new()
-		var s := SphereMesh.new()
 		var r := rng.randf_range(1.6, 2.6)
-		s.radius = r
-		s.height = r * 1.8
-		crown.mesh = s
+		crown.mesh = Fx.low_sphere(1.0, 10)
+		crown.scale = Vector3(r, r * 0.9, r)
 		crown.material_override = leaf_mat
 		crown.position = Vector3(0, h * 0.5 + r * 0.6, 0)
+		crown.visibility_range_end = 140.0
 		body.add_child(crown)
+		(body.get_child(1) as MeshInstance3D).visibility_range_end = 140.0
 
 
 static func _lamps(parent: Node3D, center: Vector3, rng: RandomNumberGenerator) -> void:
@@ -235,7 +235,12 @@ static func _lamps(parent: Node3D, center: Vector3, rng: RandomNumberGenerator) 
 		head.mesh = hm
 		head.material_override = bulb
 		head.position = Vector3(0, 3.0, 0)
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.visibility_range_end = 120.0
 		body.add_child(head)
+		var pole_mi := body.get_child(1) as MeshInstance3D
+		pole_mi.visibility_range_end = 120.0
+		pole_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if near_center and rng.randf() < 0.7:
 			var light := OmniLight3D.new()
 			light.light_color = Color(1, 0.8, 0.55)

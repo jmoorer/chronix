@@ -3,6 +3,45 @@ extends Node
 
 var camera_rig: CameraRig = null
 var _hit_stop_id: int = 0
+var _spheres: Dictionary[Vector2, SphereMesh] = {}
+var _boxes: Dictionary[float, BoxMesh] = {}
+var _flat_mats: Dictionary[Color, StandardMaterial3D] = {}
+var _fade_curve: Curve
+
+
+## Shared low-poly sphere. SphereMesh defaults to 64x32 segments (~4k tris), which is ruinous
+## as a particle mesh. Callers must not modify the returned mesh.
+func low_sphere(radius: float, segments: int = 8) -> SphereMesh:
+	var key := Vector2(snappedf(radius, 0.001), segments)
+	var s: SphereMesh = _spheres.get(key)
+	if s == null:
+		s = SphereMesh.new()
+		s.radius = radius
+		s.height = radius * 2.0
+		s.radial_segments = segments
+		s.rings = maxi(segments / 2, 3)
+		_spheres[key] = s
+	return s
+
+
+func _shared_box(size: float) -> BoxMesh:
+	var key := snappedf(size, 0.001)
+	var b: BoxMesh = _boxes.get(key)
+	if b == null:
+		b = BoxMesh.new()
+		b.size = Vector3.ONE * size
+		_boxes[key] = b
+	return b
+
+
+func _flat_mat(color: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _flat_mats.get(color)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = color
+		_flat_mats[color] = m
+	return m
 
 
 func world() -> Node:
@@ -71,12 +110,7 @@ func ring(pos: Vector3, radius: float, color: Color, duration: float = 0.45,
 
 func sphere_flash(pos: Vector3, radius: float, color: Color, duration: float = 0.35) -> void:
 	var mi := MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 1.0
-	s.height = 2.0
-	s.radial_segments = 24
-	s.rings = 12
-	mi.mesh = s
+	mi.mesh = low_sphere(1.0, 20)
 	var mat := additive(color, 1.0)
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	mi.material_override = mat
@@ -109,17 +143,15 @@ func burst(pos: Vector3, color: Color, amount: int = 14, speed: float = 8.0, siz
 		lifetime: float = 0.6, dir: Vector3 = Vector3.UP, spread: float = 180.0,
 		gravity: float = -14.0) -> void:
 	var p := CPUParticles3D.new()
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.one_shot = true
 	p.explosiveness = 1.0
-	p.amount = maxi(amount, 1)
+	p.amount = mini(maxi(amount, 1), 48)
 	p.lifetime = lifetime
-	var m := BoxMesh.new()
-	m.size = Vector3.ONE * size
-	p.mesh = m
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	p.material_override = mat
+	p.mesh = _shared_box(size)
+	if _flat_mats.size() > 256:
+		_flat_mats.clear()
+	p.material_override = _flat_mat(color)
 	p.direction = dir.normalized() if dir.length() > 0.01 else Vector3.UP
 	p.spread = spread
 	p.initial_velocity_min = speed * 0.4
@@ -127,10 +159,11 @@ func burst(pos: Vector3, color: Color, amount: int = 14, speed: float = 8.0, siz
 	p.gravity = Vector3(0.0, gravity, 0.0)
 	p.angular_velocity_min = -360.0
 	p.angular_velocity_max = 360.0
-	var curve := Curve.new()
-	curve.add_point(Vector2(0.0, 1.0))
-	curve.add_point(Vector2(1.0, 0.0))
-	p.scale_amount_curve = curve
+	if _fade_curve == null:
+		_fade_curve = Curve.new()
+		_fade_curve.add_point(Vector2(0.0, 1.0))
+		_fade_curve.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = _fade_curve
 	world().add_child(p)
 	p.global_position = pos
 	p.finished.connect(p.queue_free)
