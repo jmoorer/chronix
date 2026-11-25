@@ -1,0 +1,5 @@
+.godot/
+*.import
+/shots/
+run.log
+*.log
