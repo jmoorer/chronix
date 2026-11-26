@@ -1,6 +1,7 @@
 .godot/
 *.import
 /shots/
+/build/
 run.log
 *.log
 .worktrees/
