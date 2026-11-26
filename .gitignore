@@ -3,3 +3,4 @@
 /shots/
 run.log
 *.log
+.worktrees/
