@@ -11,7 +11,7 @@ Bosses appear at LEVEL 3, 6 and 9.
 ESC  pause"""
 
 var _cam: Camera3D
-var _rig: DummyRig
+var _rig: CharacterRig
 var _orbiters: Array[MeshInstance3D] = []
 var _t := 0.0
 var _title: Label
@@ -37,11 +37,7 @@ func _ready() -> void:
 	add_child(_cam)
 	_cam.make_current()
 
-	_rig = DummyRig.new()
-	_rig.body_color = Color(0.13, 0.14, 0.18)
-	_rig.limb_color = Color(0.88, 0.74, 0.32)
-	_rig.accent_color = Color(0.22, 0.27, 0.36)
-	_rig.joint_color = Color(0.08, 0.08, 0.1)
+	_rig = CharacterRig.new()
 	_rig.glow_color = Color(0.35, 0.8, 1.0, 1.0)
 	_rig.flying = true
 	_rig.position = Vector3(0, 14, 0)

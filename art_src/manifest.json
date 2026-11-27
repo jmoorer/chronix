@@ -1,0 +1,16 @@
+{
+  "pipeline": "meshy text-to-image (nano-banana-2, t-pose) -> image-to-3d (meshy-t2.5 smart topology + meshy-n1 texture, t-pose) -> rig (1.8 m)",
+  "polish": "2026-11-26 reuse-first AAA pass: strip Icosphere junk, Godot PBR-ish shader (detail normals, skin SSS, armor metal). 0 Meshy credits.",
+  "characters": {
+    "player":       {"concept": "01a21589-7957-7341-b7e7-393906995fc3", "model": "01a2158b-a222-70e5-8f36-f54ba0f2cf27", "rig": "01a2158f-6cd3-71ff-b719-913966d2f3ba", "tris": 25000},
+    "thug":         {"concept": "01a21589-846e-7490-97fa-220c403ce285", "model": "01a2158b-a8cd-7737-bb6e-aaec39f9443a", "rig": "01a2158f-71d8-74d8-a7fe-5e008be3e13c", "tris": 15000},
+    "cop":          {"concept": "01a21589-8ff6-7071-99f2-b9a2de46be17", "model": "01a2158b-afe3-72b8-ae2f-fa1df4d05222", "rig": "01a2158f-76e7-7729-9976-23036d773d3f", "tris": 15000},
+    "esper":        {"concept": "01a21589-9ca4-72cc-8d81-0e6bf7e40dd4", "model": "01a2158b-b7b4-74be-93a8-7ba17b5ed1e1", "rig": "01a2158f-7c8d-73cd-8897-308d770a2928", "tris": 15000},
+    "pyro":         {"concept": "01a21589-a8c8-724c-b32b-fd85145ebc9f", "model": "01a2158b-bec3-76fb-b45c-2ee3ab55ade2", "rig": "01a2158f-81e3-760f-9263-511dc2377879", "tris": 15000},
+    "cryo":         {"concept": "01a21589-b41e-7505-8c9b-7966de1f89f2", "model": "01a2158b-c5ef-7089-b519-ba1a6b2d402f", "rig": "01a2158f-877a-72bf-8bd7-a69c99b9ffe7", "tris": 15000},
+    "electro":      {"concept": "01a21589-c158-75d0-a850-8ce3cbbe9993", "model": "01a2158b-cd7d-74ae-bb25-f66f87ae335f", "rig": "01a2158f-8c75-7512-9464-8dd9d86f4525", "tris": 15000},
+    "boss_captain": {"concept": "01a21589-ceea-7297-9054-4fa4c5b9ec5e", "model": "01a2158b-d445-76fd-8ea2-d6981c84d86b", "rig": "01a2158f-91f0-7086-a244-01bd485715a5", "tris": 25000},
+    "boss_master":  {"concept": "01a21589-dcbb-71c9-abb4-ac558b89ba27", "model": "01a2158b-dba7-7775-b719-37bc91335f71", "rig": "01a2158f-9779-740c-a06f-0ef2f24504c9", "tris": 25000},
+    "boss_echo":    {"concept": "01a21589-e7a3-7034-9400-696650b66975", "model": "01a2158b-e250-71b9-833c-4651c755da7e", "rig": "01a2158f-9c6a-7397-93a7-4aeeef87ffff", "tris": 25000}
+  }
+}

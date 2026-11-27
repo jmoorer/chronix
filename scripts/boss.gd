@@ -10,6 +10,9 @@ const TITLES: Dictionary[Variant, String] = {
 	Variant.CAPTAIN: "RIOT CAPTAIN", Variant.MASTER: "ELEMENTAL MASTER", Variant.ECHO: "THE ECHO",
 }
 const SCALE := 1.6
+const MODELS_BY_VARIANT: Dictionary[Variant, StringName] = {
+	Variant.CAPTAIN: &"boss_captain", Variant.MASTER: &"boss_master", Variant.ECHO: &"boss_echo",
+}
 
 var variant: Variant = Variant.CAPTAIN
 var title := ""
@@ -70,6 +73,8 @@ func _ready() -> void:
 
 func _setup_kind() -> void:
 	super()
+	rig.character = MODELS_BY_VARIANT[variant]
+	rig.combat_idle = variant == Variant.CAPTAIN
 	rig.scale = Vector3.ONE * SCALE
 	knock_resist = 0.8
 	cc_resist = 0.6
@@ -78,8 +83,6 @@ func _setup_kind() -> void:
 		Variant.CAPTAIN:
 			max_hp = 900.0
 			speed = 5.0
-			rig.body_color = Color(0.08, 0.1, 0.16)
-			rig.accent_color = Color(0.6, 0.1, 0.08)
 			rig.glow_color = Color(1.0, 0.25, 0.2, 1.0)
 			_phase_marks = [0.66, 0.33]
 			_attack_cd = 2.0
@@ -94,9 +97,6 @@ func _setup_kind() -> void:
 			var c := element_color(kind)
 			if kind == Enemy.Kind.ESPER:
 				c = Progress.theme_color()
-			rig.body_color = Color(0.13, 0.14, 0.18).inverted().darkened(0.6)
-			rig.limb_color = Color(0.88, 0.74, 0.32).inverted()
-			rig.accent_color = c.darkened(0.5)
 			rig.glow_color = Color(c.r, c.g, c.b, 1.0)
 			_phase_marks = [0.5]
 

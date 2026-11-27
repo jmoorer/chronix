@@ -15,6 +15,10 @@ const STUN_COLOR := Color(1.0, 0.95, 0.4)
 const KINETIC_NAMES: Dictionary[Kind, String] = {
 	Kind.ESPER: "ESPER", Kind.PYRO: "PYRO", Kind.CRYO: "CRYO", Kind.ELECTRO: "VOLT",
 }
+const MODELS: Dictionary[Kind, StringName] = {
+	Kind.THUG: &"thug", Kind.COP: &"cop", Kind.ESPER: &"esper",
+	Kind.PYRO: &"pyro", Kind.CRYO: &"cryo", Kind.ELECTRO: &"electro",
+}
 
 var kind: Kind = Kind.THUG
 var state: State = State.IDLE
@@ -29,7 +33,7 @@ var dmg_mult := 1.0
 var rate_mult := 1.0
 var knock_resist := 0.0
 var cc_resist := 0.0
-var rig: DummyRig
+var rig: CharacterRig
 var player: Player
 
 var burn_time := 0.0
@@ -56,6 +60,7 @@ var _bowl_cd := 0.0
 var _dead_time := 0.0
 var _stuck_time := 0.0
 var _unstick_time := 0.0
+var _ragdoll_kick := false
 var _thrown := false
 var _wander_target := Vector3.ZERO
 var _wander_timer := 0.0
@@ -94,7 +99,8 @@ func _ready() -> void:
 	shape.position = Vector3(0, 0.9, 0)
 	add_child(shape)
 
-	rig = DummyRig.new()
+	rig = CharacterRig.new()
+	rig.ragdoll_settled.connect(_on_ragdoll_settled)
 	_setup_kind()
 	_apply_scaling()
 	hp = max_hp
@@ -108,30 +114,21 @@ func _ready() -> void:
 
 
 func _setup_kind() -> void:
+	rig.character = MODELS[kind]
 	match kind:
 		Kind.THUG:
 			max_hp = 55.0
 			speed = 5.8
-			var shirts: Array[Color] = [Color(0.6, 0.2, 0.18), Color(0.3, 0.32, 0.3), Color(0.55, 0.45, 0.2), Color(0.2, 0.35, 0.25)]
-			rig.body_color = shirts[randi() % shirts.size()]
-			rig.limb_color = Color(0.8, 0.68, 0.5).darkened(randf_range(0.0, 0.5))
-			rig.accent_color = Color(0.16, 0.18, 0.24)
+			rig.combat_idle = true
 		Kind.COP:
 			max_hp = 70.0
 			speed = 5.2
-			rig.body_color = Color(0.12, 0.18, 0.42)
-			rig.limb_color = Color(0.8, 0.68, 0.5).darkened(randf_range(0.0, 0.5))
-			rig.accent_color = Color(0.06, 0.07, 0.14)
-			rig.hat = true
 			rig.has_gun = true
 			_attack_cd = randf_range(1.0, 2.0)
 		_:
 			max_hp = 150.0
 			speed = 6.5
 			var c := element_color(kind)
-			rig.body_color = c.darkened(0.82)
-			rig.limb_color = Color(0.75, 0.62, 0.5)
-			rig.accent_color = c.darkened(0.88)
 			rig.glow_color = Color(c.r, c.g, c.b, 1.0)
 			rig.hover = true
 			_attack_cd = 2.5
@@ -346,6 +343,7 @@ func tk_hold_distance() -> float:
 
 
 func tk_grab() -> void:
+	rig.end_ragdoll()
 	_hold_target = global_position
 	_set_state(State.HELD)
 	_thrown = false
@@ -383,6 +381,7 @@ func tk_push(vel: Vector3, dmg: float, source: StringName) -> bool:
 func tk_lift(height: float, duration: float) -> bool:
 	if state == State.HELD or boss:
 		return false
+	rig.end_ragdoll()
 	_set_state(State.LIFTED)
 	_lift_target_y = global_position.y + height
 	_lift_time = duration
@@ -450,6 +449,8 @@ func _launch(vel: Vector3) -> void:
 	rig.struggle = false
 	velocity = vel
 	floor_snap_length = 0.0
+	if dead:
+		_ragdoll_kick = true
 	if vel.length() > 4.0 and not is_frozen():
 		rig.start_tumble()
 	if not _thrown:
@@ -470,6 +471,7 @@ func _die() -> void:
 	rig.struggle = false
 	rig.aiming = false
 	rig.hover = false
+	_ragdoll_kick = true
 	Progress.kills += 1
 	match kind:
 		Kind.THUG:
@@ -498,6 +500,13 @@ func _on_died() -> void:
 	pass
 
 
+func _on_ragdoll_settled(hips: Vector3) -> void:
+	var q := PhysicsRayQueryParameters3D.create(hips + Vector3.UP * 0.5, hips + Vector3.DOWN * 5.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	global_position = hit.position if hit else hips
+	velocity = Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
 	_state_time += delta
 	_impact_cd -= delta
@@ -506,6 +515,15 @@ func _physics_process(delta: float) -> void:
 		player = get_tree().get_first_node_in_group(&"player") as Player
 	if not dead:
 		_tick_status(delta)
+	if _ragdoll_kick:
+		_ragdoll_kick = false
+		if state == State.LAUNCHED and not boss:
+			rig.ragdoll(velocity)
+	if rig.ragdolling:
+		global_position = rig.ragdoll_hips() - Vector3(0, 1.0 * rig.scale.y, 0)
+		velocity = Vector3.ZERO
+		_dead_time += delta
+		return
 	match state:
 		State.IDLE:
 			_idle(delta)

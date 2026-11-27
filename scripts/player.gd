@@ -16,7 +16,7 @@ var max_hp := 100.0
 var hp := 100.0
 var flying := false
 var dead := false
-var rig: DummyRig
+var rig: CharacterRig
 var cam: CameraRig
 var powers: Powers
 
@@ -44,11 +44,8 @@ func _ready() -> void:
 	shape.position = Vector3(0, 0.9, 0)
 	add_child(shape)
 
-	rig = DummyRig.new()
-	rig.body_color = Color(0.13, 0.14, 0.18)
-	rig.limb_color = Color(0.88, 0.74, 0.32)
-	rig.accent_color = Color(0.22, 0.27, 0.36)
-	rig.joint_color = Color(0.08, 0.08, 0.1)
+	rig = CharacterRig.new()
+	rig.character = &"player"
 	var theme := Progress.theme_color()
 	rig.glow_color = Color(theme.r, theme.g, theme.b, 1.0)
 	add_child(rig)
