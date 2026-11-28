@@ -108,6 +108,8 @@ func _act(player: Player) -> void:
 			if pw is ElectroPowers:
 				pw.cooldowns[&"fly"] = 0.0
 				pw._on_fly_pressed()
+	# Dodge whenever it's off cooldown: stresses after-image baking.
+	player.dodge(Vector2.from_angle(randf() * TAU))
 
 
 func _report() -> void:

@@ -87,6 +87,7 @@ var tumbling := false
 var dead := false
 var struggle := false
 var hover := false
+var dodging := false
 var frozen := false:
 	set(v):
 		frozen = v
@@ -167,6 +168,23 @@ func flash(color: Color = Color.WHITE, energy: float = 3.0) -> void:
 func set_glow(color: Color, energy: float) -> void:
 	_base_color = color
 	_base_energy = energy
+
+
+## Static copy of the current skinned pose (for after-images). Caller owns and places it.
+func snapshot() -> MeshInstance3D:
+	if _mesh == null or not _mesh.is_inside_tree():
+		return null
+	var baked := _mesh.bake_mesh_from_current_skeleton_pose()
+	if baked == null:
+		return null
+	var mi := MeshInstance3D.new()
+	mi.mesh = baked
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func mesh_transform() -> Transform3D:
+	return _mesh.global_transform if _mesh else global_transform
 
 
 func start_tumble() -> void:
@@ -501,8 +519,11 @@ func _update_root(delta: float) -> void:
 		goal = Vector3(deg_to_rad(tilt), 0, 0)
 	elif hover:
 		goal_y += 0.55 + sin(_time * 2.4) * 0.12
+	if dodging:
+		goal.x = deg_to_rad(-28.0)
+		goal_y -= 0.12
 	_tumble_rot = Vector3.ZERO
-	var t := 1.0 - exp(-8.0 * delta)
+	var t := 1.0 - exp(-(22.0 if dodging else 8.0) * delta)
 	visual_root.rotation = Vector3(
 		lerp_angle(visual_root.rotation.x, goal.x, t),
 		lerp_angle(visual_root.rotation.y, goal.y, t),

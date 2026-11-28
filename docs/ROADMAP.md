@@ -18,7 +18,7 @@ Statuses: `todo` → `in progress` → `done` (or `cut`).
 
 | # | Feature | Status | Depends on |
 |---|---------|--------|------------|
-| 1 | [Dodge / blink + soft lock-on](#1-dodge--blink--soft-lock-on) | todo | — |
+| 1 | [Dodge / blink + soft lock-on](#1-dodge--blink--soft-lock-on) | done | — |
 | 2 | [Settings menu + gamepad](#2-settings-menu--gamepad) | todo | 1 (dodge input, lock-on as aim assist) |
 | 3 | [Spatial audio + adaptive music](#3-spatial-audio--adaptive-music) | todo | 2 (volume sliders) |
 | 4 | [New enemy types](#4-new-enemy-types) | todo | — |
@@ -33,22 +33,25 @@ Order rationale: cheap feel wins first; input and the `Sfx` API change before mo
 
 ## 1. Dodge / blink + soft lock-on
 
-**Status:** todo
+**Status:** done
 
 **Goal:** Give the player an active defensive move and make aiming at moving targets in the air reliable.
 
-**Scope**
-- Dodge: double-tap direction or a dedicated key (`dodge`, e.g. Alt / mouse side button). Ground = short dash with i-frames; airborne/flying = short blink with a theme-colored after-image. Costs strain, short cooldown.
-- Perfect dodge: dodging inside a projectile's or locked bolt's last ~0.15 s triggers brief slow-mo and an XP combo ("CLOSE CALL").
-- Soft lock-on: grab/push/throw bias toward the enemy nearest the crosshair (`Powers.enemy_near_crosshair` already exists). Optional hard lock toggle (middle mouse) that keeps the camera framed on a target, with a HUD reticle on the locked enemy.
+**Scope (as built)**
+- Dodge (`dodge`: Shift, mouse side button, or double-tap a direction): ground = 0.2 s dash with a leaning pose and trailing after-images; airborne/flying = 7.5 m blink (capsule shape-cast, so no clipping into walls) with a streak. 0.35 s i-frames that also block burn/chill/stun. 0.85 s cooldown, 8 strain; still usable while overloaded (no strain cost then) since it is the only defense left. Blocked while stunned or slamming. After-images bake the live skinned pose (`CharacterRig.snapshot` → `Fx.afterimage`).
+- Perfect dodge: fires if, at dodge time, any threat lands within ~0.23 s (hostile projectiles via `Projectile.threat_eta`, thug punches and electro locked lines via `Enemy.threat_eta`, Captain charge, boss zone strikes via `Player.register_threat`), or if a hit is absorbed in the first 0.18 s. Gives slow-mo, "CLOSE CALL" combo, refunds the cooldown and some strain.
+- Soft lock: `Powers.aim_target()` (lock target, else enemy within ~6° of the crosshair). `Player.aim_dir_from` snaps to it, so every aimed power (push, fireballs, lances, throws, shield release) benefits. Held enemies are never targets.
+- Throw guidance (added): thrown objects steer toward the target's predicted position for up to 1 s, which also cancels gravity drop.
+- Hard lock (`lock_on`: middle mouse or Tab): acquires within 25°, camera tracks it (offset-corrected so it sits under the crosshair), mouse sensitivity drops to 30% while locked, hops to the next enemy when the target dies, breaks past 90 m. HUD shows spinning brackets + LOCK; a faint ring marks the soft-lock target.
+- HUD slot row gained a DODGE slot (ALT) with cooldown fill.
 
 **Touchpoints:** `scripts/player.gd` (movement, `take_hit`), `scripts/powers.gd` (`COOLDOWNS`, `enemy_near_crosshair`, `_throw`, `_fire_push`), `scripts/camera_rig.gd`, `scripts/hud.gd` (slots, reticle), `scripts/enemy.gd` (locked-line bolt around line 763, so perfect-dodge can detect it), `scripts/projectile.gd`, `scripts/autoload/progress.gd` (`_setup_input`).
 
 **Done when**
-- [ ] Dodge works on ground, in air and while flying, with i-frames that `take_hit` respects.
-- [ ] Perfect dodge triggers slow-mo + combo.
-- [ ] Thrown objects reliably hit a moving target near the crosshair.
-- [ ] Lock-on can be toggled and shows a reticle; the HUD slot row shows the dodge cooldown.
+- [x] Dodge works on ground, in air and while flying, with i-frames that `take_hit` respects.
+- [x] Perfect dodge triggers slow-mo + combo.
+- [x] Thrown objects reliably hit a moving target near the crosshair.
+- [x] Lock-on can be toggled and shows a reticle; the HUD slot row shows the dodge cooldown.
 
 ---
 
@@ -227,3 +230,4 @@ Ideas from the same review that aren't in the eight sessions above:
 ## Log
 
 <!-- One line per finished session: date — item — what shipped / notable deviations. -->
+- 2026-11-27 — #1 Dodge / blink + lock-on — dash/blink with i-frames, CLOSE CALL perfect dodge, soft + hard lock, throw guidance (not in original scope). Dodge allowed while overloaded. After playtest: dodge moved to Shift, sprint removed (run speed is default), flight boost = hold Shift. Soak (tk, 120 s, bot dodging every cooldown): ~9.1 ms avg vs ~8.8 ms baseline, no node growth. Note: roadmap #8 (characters/ragdolls) looks largely shipped in 308d622 but is still marked todo.

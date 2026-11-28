@@ -10,6 +10,16 @@ const TK_COLOR := Color(0.45, 0.82, 1.0)
 const COOLDOWNS: Dictionary[StringName, float] = {
 	&"push": 0.32, &"grab": 0.25, &"lift": 4.5, &"slam": 2.5, &"shield": 0.6, &"fly": 0.3,
 }
+## Shared by every kinesis; subclasses that replace cooldown_max still get it.
+const DODGE_COOLDOWN := 0.85
+## Soft lock: powers snap to an enemy within this angle of the crosshair (plus a size allowance).
+const SOFT_LOCK_DEG := 6.0
+const SOFT_LOCK_REACH := 70.0
+const LOCK_ACQUIRE_DEG := 25.0
+const LOCK_BREAK_DIST := 90.0
+## Thrown objects steer toward the aim target for this long.
+const GUIDE_TIME := 1.0
+const GUIDE_RATE := 7.0
 
 var player: Player
 var color: Color = TK_COLOR
@@ -25,6 +35,11 @@ var held: Node3D = null
 var slamming := false
 var shield_active := false
 var caught: Array[Projectile] = []
+## Hard lock-on target (camera follows it). Null when not locked.
+var lock_target: Enemy = null
+
+## Thrown objects being steered: each entry is [node, target, time_left].
+var _guided: Array[Array] = []
 
 var _strain_delay := 0.0
 var _aim_timer := 0.0
@@ -41,6 +56,8 @@ var _trail: CPUParticles3D
 func _ready() -> void:
 	if cooldown_max.is_empty():
 		cooldown_max = COOLDOWNS.duplicate()
+	if not cooldown_max.has(&"dodge"):
+		cooldown_max[&"dodge"] = DODGE_COOLDOWN
 	for k: StringName in cooldown_max:
 		cooldowns[k] = 0.0
 	_build_shield()
@@ -138,12 +155,56 @@ func enemies_in_radius(pos: Vector3, radius: float) -> Array[Enemy]:
 
 
 ## Alive enemy closest to the view ray within max_angle (radians) and reach.
+## The hard-lock target wins whenever it is within reach.
 func enemy_near_crosshair(max_angle: float, reach: float) -> Enemy:
+	if _lock_valid() and lock_target.tk_center().distance_to(player.chest()) <= reach:
+		return lock_target
+	return _pick_near_crosshair(max_angle, reach)
+
+
+## Target that aimed powers and throws snap to: the lock target, else a soft lock near the crosshair.
+func aim_target() -> Enemy:
+	return enemy_near_crosshair(deg_to_rad(SOFT_LOCK_DEG), SOFT_LOCK_REACH)
+
+
+func _lock_valid() -> bool:
+	return is_instance_valid(lock_target) and not lock_target.dead and lock_target != held \
+		and lock_target.tk_center().distance_to(player.chest()) <= LOCK_BREAK_DIST
+
+
+## Hard lock toggle. Returns the new target (null when released or nothing to lock).
+func toggle_lock() -> Enemy:
+	if lock_target != null:
+		_set_lock(null)
+		Sfx.play(&"click", -6.0, 0.8)
+		return null
+	var t := _pick_near_crosshair(deg_to_rad(LOCK_ACQUIRE_DEG), SOFT_LOCK_REACH)
+	_set_lock(t)
+	Sfx.play(&"click", -4.0, 1.4 if t else 0.6)
+	return t
+
+
+func _set_lock(t: Enemy) -> void:
+	lock_target = t
+	player.cam.lock_target = t
+
+
+## Keep the lock alive; when the target dies, hop to the next enemy near the crosshair.
+func _update_lock() -> void:
+	if lock_target == null or _lock_valid():
+		return
+	var was_dead := is_instance_valid(lock_target) and lock_target.dead
+	_set_lock(_pick_near_crosshair(deg_to_rad(LOCK_ACQUIRE_DEG), 40.0) if was_dead else null)
+
+
+func _pick_near_crosshair(max_angle: float, reach: float) -> Enemy:
 	var cam_pos := player.cam.camera.global_position
 	var fwd := player.cam.forward()
 	var best: Enemy = null
 	var best_score := INF
 	for e in alive_enemies():
+		if e == held or e.state == Enemy.State.HELD:
+			continue
 		var to := e.tk_center() - cam_pos
 		var dist := to.length()
 		if dist > reach or dist < 0.5:
@@ -200,12 +261,18 @@ func _physics_process(delta: float) -> void:
 			Progress.toast("Powers back online.")
 		strain_changed.emit(strain, overloaded)
 
+	_update_guided(delta)
 	if player.dead:
+		if lock_target:
+			_set_lock(null)
 		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
+	_update_lock()
 	_update_slam(delta)
 	if captured:
+		if Input.is_action_just_pressed(&"lock_on"):
+			toggle_lock()
 		_handle_push(delta)
 		_handle_grab()
 		if Input.is_action_just_pressed(&"fly"):
@@ -371,7 +438,12 @@ func _try_grab() -> void:
 	var reach := 32.0 * (0.9 + 0.1 * _mult())
 	var best: Node3D = null
 	var best_score := INF
+	if _lock_valid() and lock_target.tk_center().distance_to(cam_pos) <= reach + 5.0:
+		best = lock_target
+		best_score = -INF
 	for n in _targets():
+		if best_score == -INF:
+			break
 		var center: Vector3 = n.call(&"tk_center")
 		var to := center - cam_pos
 		var dist := to.length()
@@ -414,9 +486,12 @@ func _throw(power_scale: float) -> void:
 		_clear_held()
 		return
 	var c: Vector3 = held.call(&"tk_center")
-	var dir := player.aim_dir_from(c)
 	var speed := (26.0 + 14.0 * minf(_hold_time, 1.0)) * (0.9 + 0.1 * _mult()) * power_scale
+	var target := aim_target()
+	var dir := player.aim_dir_from(c, speed)
 	held.call(&"tk_throw", dir * speed)
+	if target and power_scale >= 0.5:
+		_guided.append([held, target, GUIDE_TIME])
 	_clear_held()
 	cooldowns[&"grab"] = cooldown_max[&"grab"]
 	_aim_timer = 0.8
@@ -431,6 +506,41 @@ func _throw(power_scale: float) -> void:
 func _clear_held() -> void:
 	held = null
 	player.rig.holding = false
+
+
+## Telekinetic guidance: thrown objects curve toward their target's predicted position,
+## which also cancels gravity drop over long throws. Stops once past the target.
+func _update_guided(delta: float) -> void:
+	for i in range(_guided.size() - 1, -1, -1):
+		var g: Array = _guided[i]
+		g[2] = (g[2] as float) - delta
+		if g[2] <= 0.0 or not is_instance_valid(g[0]) or not is_instance_valid(g[1]):
+			_guided.remove_at(i)
+			continue
+		var n := g[0] as Node3D
+		var t := g[1] as Enemy
+		if t.dead or n == held:
+			_guided.remove_at(i)
+			continue
+		var body_enemy := n as Enemy
+		var body_rigid := n as RigidBody3D
+		if body_enemy and (body_enemy.state != Enemy.State.LAUNCHED or body_enemy.rig.ragdolling):
+			_guided.remove_at(i)
+			continue
+		var vel: Vector3 = body_enemy.velocity if body_enemy else (body_rigid.linear_velocity if body_rigid else Vector3.ZERO)
+		var c: Vector3 = n.call(&"tk_center")
+		var to := t.tk_center() - c
+		var spd := vel.length()
+		if to.length() < 1.0 or spd < 4.0 or vel.dot(to) <= 0.0:
+			_guided.remove_at(i)
+			continue
+		var goal := t.tk_center() + t.velocity * (to.length() / spd)
+		var want := (goal - c).normalized() * spd
+		var nv := vel.lerp(want, 1.0 - exp(-GUIDE_RATE * delta))
+		if body_enemy:
+			body_enemy.velocity = nv
+		elif body_rigid:
+			body_rigid.linear_velocity = nv
 
 
 # --- LIFT -----------------------------------------------------------------------

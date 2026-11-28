@@ -173,9 +173,23 @@ func _combat_kind(delta: float, d: float, dir: Vector3) -> void:
 			_caster(delta, d, dir)
 
 
+func threat_eta() -> float:
+	if dead or not is_instance_valid(player):
+		return INF
+	if _mode == &"charge":
+		var to := player.global_position - global_position
+		var flat := Vector3(to.x, 0, to.z)
+		if flat.normalized().dot(_charge_dir) > 0.8:
+			return maxf(flat.length() - 2.4, 0.0) / 21.0
+		return INF
+	return super()
+
+
 ## Ground-telegraphed hit. Element decides visuals and status.
 func _zone_strike(pos: Vector3, radius: float, delay: float, dmg: float, element: Enemy.Kind) -> void:
 	Fx.telegraph(pos, radius, element_color(element), delay)
+	if is_instance_valid(player):
+		player.register_threat(pos, radius, delay)
 	get_tree().create_timer(delay).timeout.connect(_zone_land.bind(pos, radius, dmg, element))
 
 

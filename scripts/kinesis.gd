@@ -32,21 +32,21 @@ const SLOT_NAMES: Dictionary[StringName, Dictionary] = {
 const HINTS: Dictionary[StringName, Dictionary] = {
 	&"tk": {
 		&"start": "LMB: tap to Push, hold to charge a Force Wave.   RMB: hold to Grab, release to Throw.\nThrow enemies into each other. Using powers makes you stronger.",
-		&"fly": "Press F (or double-tap SPACE in the air) to fly. SPACE/CTRL to rise and sink, SHIFT to boost.",
+		&"fly": "Press F (or double-tap SPACE in the air) to fly. SPACE/CTRL to rise and sink, hold SHIFT to boost.",
 		&"lift": "Press R to levitate everything around you. Pushing floating targets deals double damage.",
 		&"slam": "Press Q to slam down. The higher you fall from, the bigger the crater.",
 		&"shield": "Hold E to catch bullets. Release E or Push to send them back.",
 	},
 	&"pyro": {
 		&"start": "LMB: tap for Fireball, hold to charge a bigger blast.   RMB: hold for Flamethrower.\nFireballs on burning enemies cause COMBUSTION. Red barrels love fire.",
-		&"fly": "Press F (or double-tap SPACE in the air) to jet-fly. SPACE/CTRL rise and sink, SHIFT boost.",
+		&"fly": "Press F (or double-tap SPACE in the air) to jet-fly. SPACE/CTRL rise and sink, hold SHIFT to boost.",
 		&"lift": "Press R for a Ring of Fire: blasts enemies away and leaves the ground burning.",
 		&"slam": "Press Q to dive. Higher falls leave bigger pools of lava.",
 		&"shield": "Hold E for a Heat Shield that melts bullets. Release to unleash a flare scaled by what you melted.",
 	},
 	&"cryo": {
 		&"start": "LMB: tap for Ice Shards, hold to charge a piercing Ice Lance.   RMB: hold Freeze Ray.\nEnough cold FREEZES enemies. Hit frozen enemies hard to SHATTER them.",
-		&"fly": "Press F (or double-tap SPACE in the air) to fly on frost. SPACE/CTRL rise and sink, SHIFT boost.",
+		&"fly": "Press F (or double-tap SPACE in the air) to fly on frost. SPACE/CTRL rise and sink, hold SHIFT to boost.",
 		&"lift": "Press R to erupt a line of Glacial Spikes that launches everything in its path.",
 		&"slam": "Press Q to Frost Slam: freezes everything around where you land.",
 		&"shield": "Press E to raise an Ice Wall where you aim. It blocks bullets and launches anyone standing on it.",

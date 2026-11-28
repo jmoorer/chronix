@@ -119,7 +119,6 @@ func _setup_input() -> void:
 	_key(&"move_left", KEY_A)
 	_key(&"move_right", KEY_D)
 	_key(&"jump", KEY_SPACE)
-	_key(&"sprint", KEY_SHIFT)
 	_key(&"descend", KEY_CTRL)
 	_key(&"descend", KEY_C)
 	_key(&"fly", KEY_F)
@@ -128,8 +127,12 @@ func _setup_input() -> void:
 	_key(&"shield", KEY_E)
 	_key(&"pause", KEY_ESCAPE)
 	_key(&"pause", KEY_P)
+	_key(&"dodge", KEY_SHIFT)
+	_key(&"lock_on", KEY_TAB)
 	_mouse(&"push", MOUSE_BUTTON_LEFT)
 	_mouse(&"grab", MOUSE_BUTTON_RIGHT)
+	_mouse(&"dodge", MOUSE_BUTTON_XBUTTON1)
+	_mouse(&"lock_on", MOUSE_BUTTON_MIDDLE)
 
 
 func _key(action: StringName, key: Key) -> void:

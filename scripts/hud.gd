@@ -18,9 +18,9 @@ void fragment() {
 }
 """
 
-const SLOTS: Array[StringName] = [&"push", &"grab", &"fly", &"lift", &"slam", &"shield"]
+const SLOTS: Array[StringName] = [&"push", &"grab", &"fly", &"lift", &"slam", &"shield", &"dodge"]
 const SLOT_KEYS: Dictionary[StringName, String] = {
-	&"push": "LMB", &"grab": "RMB", &"fly": "F", &"lift": "R", &"slam": "Q", &"shield": "E",
+	&"push": "LMB", &"grab": "RMB", &"fly": "F", &"lift": "R", &"slam": "Q", &"shield": "E", &"dodge": "SHIFT",
 }
 
 var player: Player
@@ -36,6 +36,7 @@ var _strain_fill: StyleBoxFlat
 var _heat_label: Label
 var _kills_label: Label
 var _crosshair: Control
+var _reticle: Control
 var _combo_box: VBoxContainer
 var _chain_label: Label
 var _banner: Label
@@ -242,6 +243,12 @@ func _build_center() -> void:
 	_crosshair.draw.connect(_draw_crosshair)
 	_root.add_child(_crosshair)
 
+	_reticle = Control.new()
+	_place(_reticle, Control.PRESET_FULL_RECT, Vector2.ZERO)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.draw.connect(_draw_reticle)
+	_root.add_child(_reticle)
+
 	_combo_box = VBoxContainer.new()
 	_combo_box.custom_minimum_size = Vector2(420, 0)
 	_place(_combo_box, Control.PRESET_CENTER_RIGHT, Vector2(-460, -160), Vector2(420, 0))
@@ -439,6 +446,8 @@ func _process(delta: float) -> void:
 				active = pw.shield_active
 			&"slam":
 				active = pw.slamming
+			&"dodge":
+				active = player.is_dodging()
 		var sb := p.get_theme_stylebox(&"panel") as StyleBoxFlat
 		sb.border_color = _theme.lightened(0.3) if active else Color(_theme.r, _theme.g, _theme.b, 0.35)
 	_kills_label.text = "TAKEDOWNS %d" % Progress.kills
@@ -452,6 +461,33 @@ func _process(delta: float) -> void:
 	if _boss and is_instance_valid(_boss):
 		_boss_bar.value = lerpf(_boss_bar.value, _boss.hp / _boss.max_hp * 100.0, 1.0 - exp(-10.0 * delta))
 	_crosshair.queue_redraw()
+	_reticle.queue_redraw()
+
+
+## Hard lock: four spinning brackets + LOCK tag. Soft lock: a faint ring on what powers will snap to.
+func _draw_reticle() -> void:
+	var pw := player.powers
+	var cam := player.cam.camera
+	var locked := pw.lock_target != null and is_instance_valid(pw.lock_target)
+	var t: Enemy = pw.lock_target if locked else pw.aim_target()
+	if t == null or not is_instance_valid(t):
+		return
+	var world := t.tk_center()
+	if cam.is_position_behind(world):
+		return
+	var p := cam.unproject_position(world)
+	var dist := cam.global_position.distance_to(world)
+	var r := clampf(900.0 / maxf(dist, 1.0), 18.0, 60.0)
+	var col := _theme.lightened(0.35)
+	if not locked:
+		_reticle.draw_arc(p, r * 0.8, 0.0, TAU, 32, Color(col.r, col.g, col.b, 0.35), 1.5, true)
+		return
+	var spin := Time.get_ticks_msec() * 0.0015
+	for i in 4:
+		var a := spin + i * PI * 0.5
+		_reticle.draw_arc(p, r, a - 0.35, a + 0.35, 10, col, 3.0, true)
+	_reticle.draw_circle(p, 3.0, col)
+	_reticle.draw_string(font, p + Vector2(-22, -r - 8), "LOCK", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
 
 
 func _draw_crosshair() -> void:

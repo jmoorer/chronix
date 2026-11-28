@@ -271,6 +271,25 @@ func is_burning() -> bool:
 	return burn_time > 0.0
 
 
+## Seconds until this enemy's current wind-up lands on the player (INF if it won't).
+## Used by the player's perfect-dodge check; ranged casts are covered by their projectiles.
+func threat_eta() -> float:
+	if dead or state != State.COMBAT or _windup < 0.0 or not is_instance_valid(player):
+		return INF
+	var to := player.global_position - global_position
+	match kind:
+		Kind.THUG:
+			if Vector2(to.x, to.z).length() < 2.6 and absf(to.y) < 2.0:
+				return _windup
+		Kind.ELECTRO:
+			var origin := rig.hand_r.global_position
+			var end := origin + (_aim_lock - origin).normalized() * 45.0
+			var cp := Geometry3D.get_closest_point_to_segment(player.chest(), origin, end)
+			if cp.distance_to(player.chest()) < 1.4:
+				return _windup
+	return INF
+
+
 func _incapacitated() -> bool:
 	return frozen_time > 0.0 or stun_time > 0.0
 

@@ -147,6 +147,8 @@ func _run() -> void:
 	for id: StringName in [&"pyro", &"cryo", &"electro"]:
 		await _test_kinesis(id)
 	await _test_bosses()
+	await _test_dodge()
+	await _test_aim_assist()
 
 	print("kills=", progress.get("kills"), " level=", progress.get("level"), " heat=", progress.get("heat"))
 	print("SMOKE FAILS: ", _fail)
@@ -328,5 +330,184 @@ func _test_bosses() -> void:
 		await _frames(5)
 	_check(ended[0] == 3, "boss_ended fired for all bosses (%d)" % ended[0])
 	_check(not game.hud._boss_box.visible, "boss bar hides after defeat")
+	game.queue_free()
+	await _frames(5)
+
+
+func _flat_dist(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## Quiet arena: no background spawns, so only the test's own threats touch the player.
+func _quiet_game(id: StringName) -> Game:
+	var game: Game = await _new_game(id, 6)
+	game.spawner.process_mode = Node.PROCESS_MODE_DISABLED
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		e.queue_free()
+	for p in get_tree().get_nodes_in_group(&"projectiles"):
+		p.queue_free()
+	await _frames(2)
+	return game
+
+
+func _ready_dodge(pw: Powers) -> void:
+	pw.cooldowns[&"dodge"] = 0.0
+	pw.strain = 0.0
+	pw.overloaded = false
+
+
+func _test_dodge() -> void:
+	var game: Game = await _quiet_game(&"tk")
+	var player := game.player
+	var pw := player.powers
+	var combos: Array[String] = []
+	Progress.combo.connect(func(n: String, _b: int, _c: int) -> void: combos.append(n))
+	var fwd := player.cam.forward()
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	await _frames(30)
+	_check(game.hud._slot_panels.has(&"dodge"), "dodge: HUD slot exists")
+
+	var start := player.global_position
+	_check(player.dodge(Vector2(1, 0)), "dodge: ground dash fires")
+	_check(player.invuln > 0.0, "dodge: grants i-frames")
+	_check(not player.dodge(Vector2(1, 0)), "dodge: respects cooldown")
+	_check(pw.cooldowns[&"dodge"] > 0.0, "dodge: cooldown shows on HUD slot")
+	await _frames(30)
+	var moved := _flat_dist(player.global_position, start)
+	_check(moved > 3.0, "dodge: ground dash covers distance (%.1f m)" % moved)
+	_check(combos.is_empty(), "dodge: no CLOSE CALL without a threat")
+
+	await _frames(40)
+	_ready_dodge(pw)
+	player.dodge(Vector2(-1, 0))
+	await _frames(30)
+	var hp0 := player.hp
+	player.take_hit(30.0, fwd * 10.0)
+	_check(player.hp == hp0, "dodge: take_hit ignored during i-frames")
+	_check(not combos.has("CLOSE CALL"), "dodge: late i-frame hit is not a perfect dodge")
+	await _frames(60)
+	_check(player.invuln == 0.0, "dodge: i-frames expire")
+
+	_ready_dodge(pw)
+	var shot := Projectile.spawn(game, player.chest() + fwd * 5.0, -fwd * 48.0, 6.0, Projectile.Kind.BULLET, true, 1.0)
+	await _frames(1)
+	hp0 = player.hp
+	player.dodge(Vector2(1, 0))
+	_check(combos.has("CLOSE CALL"), "dodge: perfect dodge vs incoming bullet awards CLOSE CALL")
+	_check(Engine.time_scale < 1.0, "dodge: perfect dodge triggers slow-mo")
+	_check(pw.cooldowns[&"dodge"] == 0.0, "dodge: perfect dodge refunds cooldown")
+	await _frames(60)
+	_check(player.hp >= hp0, "dodge: bullet did not land")
+	_check(not is_instance_valid(shot) or not shot.caught, "dodge: bullet resolved")
+	await _frames(60)
+	_check(is_equal_approx(Engine.time_scale, 1.0), "dodge: slow-mo ends")
+
+	combos.clear()
+	_ready_dodge(pw)
+	var thug := _spawn(game, Enemy.Kind.THUG, player.global_position + fwd * 1.6)
+	await _frames(10)
+	thug.state = Enemy.State.COMBAT
+	thug._windup = 0.1
+	hp0 = player.hp
+	player.dodge(Vector2(0, 1))
+	_check(combos.has("CLOSE CALL"), "dodge: perfect dodge vs thug punch")
+	await _frames(20)
+	_check(player.hp >= hp0, "dodge: punch whiffs")
+	thug.queue_free()
+	await _frames(60)
+
+	_ready_dodge(pw)
+	player.global_position += Vector3.UP * 6.0
+	player.velocity = Vector3.ZERO
+	await _frames(2)
+	start = player.global_position
+	_check(not player.is_on_floor(), "dodge: airborne before blink")
+	player.dodge(Vector2(0, -1))
+	moved = _flat_dist(player.global_position, start)
+	_check(moved > 4.0, "dodge: air blink teleports (%.1f m)" % moved)
+	await _frames(90)
+
+	_ready_dodge(pw)
+	player.toggle_flight()
+	await _frames(20)
+	_check(player.flying, "dodge: flying before blink")
+	start = player.global_position
+	player.dodge(Vector2(1, 0))
+	moved = start.distance_to(player.global_position)
+	_check(moved > 4.0, "dodge: flight blink teleports (%.1f m)" % moved)
+	_check(player.flying, "dodge: blink keeps flight")
+	player.flying = false
+	await _frames(120)
+
+	_ready_dodge(pw)
+	player.apply_stun(1.0)
+	_check(not player.dodge(Vector2(1, 0)), "dodge: blocked while stunned")
+	game.queue_free()
+	await _frames(5)
+
+
+## Moving target sits a few degrees off the crosshair; soft lock + guidance must still connect.
+func _test_aim_assist() -> void:
+	var game: Game = await _quiet_game(&"tk")
+	var player := game.player
+	var pw := player.powers
+	player.cam.pitch = 0.0
+	await _frames(5)
+	var fwd := player.cam.forward()
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+
+	var target := _spawn(game, Enemy.Kind.THUG, player.global_position + fwd * 18.0 + side * 1.2 + Vector3.UP * 0.1)
+	target.max_hp = 5000.0
+	target.hp = 5000.0
+	await _frames(20)
+	target.apply_stun(30.0)
+	_check(pw.aim_target() == target, "aim: soft lock picks enemy near crosshair")
+
+	var ball := _spawn(game, Enemy.Kind.THUG, player.global_position + fwd * 3.0 + Vector3.UP * 0.1)
+	await _frames(5)
+	pw.held = ball
+	ball.tk_grab()
+	player.rig.holding = true
+	await _frames(40)
+	_check(pw.aim_target() == target, "aim: held enemy is never its own target")
+	pw._hold_time = 1.0
+	var hp0 := target.hp
+	pw._throw(1.0)
+	var hit := false
+	var tick := 1.0 / float(Engine.physics_ticks_per_second)
+	for i in 180:
+		target.global_position += side * 7.0 * tick
+		await _frames(1)
+		if target.hp < hp0:
+			hit = true
+			break
+	_check(hit, "aim: thrown enemy hits a strafing target off the crosshair")
+	await _frames(60)
+
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		e.queue_free()
+	await _frames(3)
+	var a := _spawn(game, Enemy.Kind.COP, player.global_position + fwd * 16.0 + side * 6.0)
+	var b := _spawn(game, Enemy.Kind.COP, player.global_position + fwd * 18.0 + side * 7.5)
+	await _frames(10)
+	a.apply_stun(30.0)
+	b.apply_stun(30.0)
+	var locked := pw.toggle_lock()
+	_check(locked == a or locked == b, "lock: acquires enemy ~20 deg off crosshair")
+	_check(player.cam.lock_target == locked, "lock: camera tracks target")
+	await _frames(45)
+	var to := locked.tk_center() - player.cam.camera.global_position
+	var err := rad_to_deg(player.cam.forward().angle_to(to.normalized()))
+	_check(err < 4.0, "lock: target framed under crosshair (%.1f deg)" % err)
+	_check(pw.aim_target() == locked, "lock: powers aim at locked target")
+	var other := b if locked == a else a
+	locked.take_damage(99999.0, &"push")
+	await _frames(5)
+	_check(pw.lock_target == other, "lock: hops to next enemy when target dies")
+	pw.toggle_lock()
+	_check(pw.lock_target == null and player.cam.lock_target == null, "lock: toggles off")
 	game.queue_free()
 	await _frames(5)

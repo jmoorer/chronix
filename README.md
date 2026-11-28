@@ -13,11 +13,13 @@ Third-person telekinetic sandbox. Pick a kinesis, tear through a dusk city, and 
 | LMB | Push (hold to charge) |
 | RMB | Grab / throw |
 | Space | Jump |
-| Shift | Sprint / fly boost |
+| Shift | Dodge (dash on ground, blink in air); hold to boost while flying |
 | F | Toggle flight |
 | R | Mass lift |
 | Q | Meteor slam |
 | E | Bullet shield |
+| Mouse side button / double-tap direction | Dodge |
+| Middle mouse / Tab | Toggle lock-on |
 | Esc | Pause |
 
 ## Dev

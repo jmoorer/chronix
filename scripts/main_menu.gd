@@ -2,11 +2,12 @@ class_name MainMenu
 extends Node3D
 ## Title screen: slow orbit over the night city around a levitating kinetic, then kinesis select.
 
-const CONTROLS_TEXT := """WASD move   SHIFT sprint   SPACE jump   MOUSE aim
+const CONTROLS_TEXT := """WASD move   SPACE jump   MOUSE aim
 LMB  tap: primary attack   hold: charged attack
 RMB  hold: secondary power (grab / beam)
-F  Flight or Dash (LV2)   SPACE / CTRL rise and sink   SHIFT boost
+F  Flight or Dash (LV2)   SPACE / CTRL rise and sink   hold SHIFT boost
 R  Area power (LV3)   Q  Slam / Strike (LV4)   E  Defense (LV5)
+SHIFT / double-tap direction  Dodge (blink in the air)   MMB / TAB  Lock-on
 Bosses appear at LEVEL 3, 6 and 9.
 ESC  pause"""
 

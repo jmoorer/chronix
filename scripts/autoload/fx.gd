@@ -241,6 +241,22 @@ func _segment(parent: Node3D, a: Vector3, b: Vector3, width: float, mat: Materia
 	mi.global_transform = Transform3D(Basis.looking_at(dir, up_ref), mid)
 
 
+## Glowing ghost of a character's current pose that fades out in place (dodge after-image).
+func afterimage(rig: CharacterRig, color: Color, life: float = 0.35, alpha: float = 0.5) -> void:
+	var mi := rig.snapshot()
+	if mi == null:
+		return
+	var mat := additive(Color(color.r, color.g, color.b, alpha), 1.3)
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mi.material_override = mat
+	world().add_child(mi)
+	mi.global_transform = rig.mesh_transform()
+	var tw := mi.create_tween().set_parallel()
+	tw.tween_property(mat, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
+	tw.tween_property(mi, "scale", mi.scale * 1.06, life)
+	tw.chain().tween_callback(mi.queue_free)
+
+
 ## Ground warning: a ring outline plus a disc that fills up until the hit lands.
 func telegraph(pos: Vector3, radius: float, color: Color, duration: float) -> void:
 	var outline := MeshInstance3D.new()

@@ -69,6 +69,7 @@ static func color_of(k: Kind) -> Color:
 
 
 func _ready() -> void:
+	add_to_group(&"projectiles")
 	_player = get_tree().get_first_node_in_group(&"player") as Player
 	var mi := MeshInstance3D.new()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -121,6 +122,23 @@ func _add_trail(col: Color, radius: float, amount: int) -> void:
 	curve.add_point(Vector2(1, 0))
 	trail.scale_amount_curve = curve
 	add_child(trail)
+
+
+## Seconds until this hostile shot reaches `target`, or INF if it isn't hostile or will miss by more than `margin`.
+func threat_eta(target: Vector3, margin: float) -> float:
+	if not from_enemy or caught:
+		return INF
+	if kind == Kind.GRENADE:
+		var land := global_position + velocity * life + Vector3.DOWN * 0.5 * gravity * life * life
+		return life if land.distance_to(target) < explode_radius + margin else INF
+	var v2 := velocity.length_squared()
+	if v2 < 0.01:
+		return INF
+	var rel := target - global_position
+	var t := rel.dot(velocity) / v2
+	if t < 0.0:
+		return INF
+	return t if (rel - velocity * t).length() < margin + explode_radius else INF
 
 
 ## Telekinetic return: caught shot is fired back as the player's.
